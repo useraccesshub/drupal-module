@@ -1,0 +1,80 @@
+<?php
+
+/**
+ * @file
+ * Install hooks for the useraccesshub module.
+ */
+
+use Drupal\Core\Link;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\Core\Url;
+use Drupal\useraccesshub\Utility\ApiKey;
+
+/**
+ * Implements hook_requirements().
+ */
+function useraccesshub_requirements($phase) {
+  $requirements = [];
+
+  $severity = \REQUIREMENT_OK;
+  $value = new TranslatableMarkup('Installed');
+  $description = new TranslatableMarkup('OpenSSL is required to securely communicate between User Access Hub and this site.');
+  switch ($phase) {
+    case 'install':
+    case 'runtime':
+      if (!function_exists('openssl_verify')) {
+        $severity = \REQUIREMENT_ERROR;
+        $value = '';
+        $support_url = 'https://www.php.net/manual/openssl.installation.php';
+        $description = new TranslatableMarkup(
+          'The openssl_verify() PHP function is required by the User Access Hub module. Make sure PHP is compiled with openssl support - @install_link.',
+          [
+            '@install_link' => Link::fromTextAndUrl($support_url, Url::fromUri($support_url))->toString(),
+          ]
+        );
+      }
+      break;
+  }
+
+  $requirements['useraccesshub_openssl'] = [
+    'title' => new TranslatableMarkup('OpenSSL support'),
+    'description' => $description,
+    'severity' => $severity,
+    'value' => $value,
+  ];
+
+  return $requirements;
+}
+
+/**
+ * Implements hook_install().
+ */
+function useraccesshub_install() {
+  /** @var \Drupal\Core\Config\Config $config */
+  $config = \Drupal::configFactory()->getEditable('useraccesshub.settings');
+
+  // Generate the API key.
+  $config->set('api_key', ApiKey::generate());
+
+  // Add all roles.
+  $role_entities = \Drupal::entityTypeManager()
+    ->getStorage('user_role')
+    ->loadMultiple();
+  $roles = [];
+  /** @var \Drupal\user\Entity\Role $role */
+  foreach ($role_entities as $role_id => $role) {
+    if ($role_id != 'anonymous' && $role_id != 'authenticated') {
+      $roles[$role_id] = $role->label();
+    }
+  }
+  $config->set('roles', array_keys($roles));
+
+  // Default everything else.
+  $config->set('allow_local', TRUE);
+  $config->set('enabled', FALSE);
+  $config->set('handshake_enabled', TRUE);
+  $config->set('public_key', '');
+  $config->set('site_id', '');
+
+  $config->save();
+}

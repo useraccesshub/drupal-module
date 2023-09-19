@@ -1,0 +1,20 @@
+useraccesshub.config:
+  title: "User Access Hub"
+  parent: system.admin_config
+  description: "Manage configuration for the User Access Hub module."
+  route_name: useraccesshub.config
+useraccesshub.config.settings:
+  title: "Settings"
+  parent: useraccesshub.config
+  description: "Manage settings for the User Access Hub module."
+  route_name: useraccesshub.config.settings
+useraccesshub.config.auth:
+  title: "Authentication"
+  parent: useraccesshub.config
+  description: "Review authentication settings for the User Access Hub module."
+  route_name: useraccesshub.config.auth
+useraccesshub.config.roles:
+  title: "Roles"
+  parent: useraccesshub.config
+  description: "Manage roles for the User Access Hub module."
+  route_name: useraccesshub.config.roles

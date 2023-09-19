@@ -1,0 +1,7 @@
+name: User Access Hub
+description: Module to allow user authentication through the User Access Hub.
+package: User Access Hub
+type: module
+core_version_requirement: ^10.0
+
+configure: useraccesshub.config.settings
