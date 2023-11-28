@@ -145,7 +145,7 @@ class Api extends ControllerBase {
 
         $message = json_decode($message);
         $data = json_encode($message->data);
-        $properties = ['email', 'role', 'created', 'expiry'];
+        $properties = ['email', 'roles', 'created', 'expiry'];
         if ($errors = $this->validateBody($data, $properties)) {
           return $this->errorResponseBody($errors);
         }
@@ -200,8 +200,8 @@ class Api extends ControllerBase {
         // Default role is "authenticated" and if the default is set (role = 0)
         // then don't set any roles as "authenticated" is implied and always
         // set by Drupal.
-        $role = $message->data->role;
-        if ($role != 0) {
+        $roles = array_filter($message->data->roles);
+        foreach ($roles as $role) {
           $user->addRole($role);
         }
         $user->save();
