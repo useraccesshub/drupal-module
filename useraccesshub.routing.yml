@@ -28,34 +28,34 @@ useraccesshub.config:
   path: /admin/config/useraccesshub
   defaults:
     _controller: '\Drupal\system\Controller\SystemController::systemAdminMenuBlockPage'
-    _title: "Drupal Admin"
+    _title: "User Access Hub"
   requirements:
-    _permission: "administer drupal admin configuration"
+    _permission: "administer user access hub configuration"
 useraccesshub.config.settings:
   path: /admin/config/useraccesshub/settings
   defaults:
     _form: '\Drupal\useraccesshub\Form\Settings'
     _title: "Settings"
   requirements:
-    _permission: "administer drupal admin configuration"
+    _permission: "administer user access hub configuration"
 useraccesshub.config.auth:
-  path: /admin/config/useraccesshub/settings/auth
+  path: /admin/config/useraccesshub/auth
   defaults:
     _form: '\Drupal\useraccesshub\Form\Authentication'
     _title: "Authentication"
   requirements:
-    _permission: "administer drupal admin configuration"
+    _permission: "administer user access hub configuration"
 useraccesshub.config.auth.key:
-  path: /admin/config/useraccesshub/settings/auth/key
+  path: /admin/config/useraccesshub/auth/key
   defaults:
     _controller: '\Drupal\useraccesshub\Controller\Api::generate'
     _title: "Generate key"
   requirements:
-    _permission: "administer drupal admin configuration"
+    _permission: "administer user access hub configuration"
 useraccesshub.config.roles:
-  path: /admin/config/useraccesshub/settings/roles
+  path: /admin/config/useraccesshub/roles
   defaults:
     _form: '\Drupal\useraccesshub\Form\Roles'
     _title: "Roles"
   requirements:
-    _permission: "administer drupal admin configuration"
+    _permission: "administer user access hub configuration"

@@ -1,5 +1,9 @@
 # Changelog
 
+## User Access Hub 1.0.3, 2023-12-02
+
+- Routes had wrong permissions.
+
 ## User Access Hub 1.0.2, 2023-12-02
 
 - Re-added support for Drupal 9.
