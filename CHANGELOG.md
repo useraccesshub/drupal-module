@@ -1,5 +1,9 @@
 # Changelog
 
+## User Access Hub 1.0.2, 2023-12-02
+
+- Re-added support for Drupal 9.
+
 ## User Access Hub 1.0.1, 2023-11-28
 
 - Useracceshub UI sends multiple roles, updated the module to accept them.
