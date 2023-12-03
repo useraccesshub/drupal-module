@@ -29,17 +29,17 @@ Submit bug reports and feature suggestions, or track changes in the [issue queue
 
 ## Installation
 
-Install as you would normally install a contributed Drupal module. For further information, see [Installing Drupal Modules](https://www.drupal.org/docs/extending-drupal/installing-drupal-modules).
+Install as you would normally install a contributed Drupal module. For further information, see [Installing Drupal Modules](https://www.drupal.org/docs/7/extend/installing-modules).
 
 ## Configuration
 
-1. Enable the module at Administration > Extend. This will create an API key at Configuration > User Access Hub > Authentication. None of the fields on this form can be edited through the UI. The 'Enabled the Handshake Endpoint' checkbox should be checked.
-1. Select the roles that should be handled by the hub's SSO functionality at Configuration > User Access Hub > Roles.
+1. Enable the module at Administration > Extend. This will create an API key at Configuration > User Access Hub > Authentication. None of the fields on this form can be edited through the UI. The 'Enable the Handshake Endpoint' checkbox should be checked.
+1. Select the roles that should be handled by the hub's SSO functionality at Configuration > User Access Hub > Roles. Select the default role.
 1. Add the site to the [User Access Hub](https://www.useraccesshub.com/) hub, setting the API key that was generated from step 1.
-1. In the hub, use the 'Connect' operation to allow the hub to handshake with the site. Once this is complete, settings on Configuration > User Access Hub > Authentication will be updated - 'Private Key' will be populated, 'Site ID' will be populated and the 'Enabled the Handshake Endpoint' checkbox will be unchecked.
+1. In the hub, use the 'Connect' operation to allow the hub to handshake with the site. Once this is complete, settings on Configuration > User Access Hub > Authentication will be updated - 'Public Key' will be populated, 'Site ID' will be populated and the 'Enable the Handshake Endpoint' checkbox will be unchecked.
 1. To enable all User Access Hub functionality, the final step is to check the 'Enable all of the User Access Hub functionality.' checkbox on Configuration > User Access Hub > Settings.
 
-The Drupal core roles of 'Anonymous' and 'Authenticated' are not available on the Configuration > User Access Hub > Roles form. Anonymous users do not need to login and all users that are created will also get the 'Authenticated' role. User Access Hub is meant to be used with defined site roles, however selecting the 'Default' role for a user in the hub will assign the 'Authenticated' role to the site user when they login through the User Access Hub. 
+The Drupal core roles of 'Anonymous' is not available on the Configuration > User Access Hub > Roles form. Anonymous users do not need to login. User Access Hub is meant to be used with defined site roles, however selecting the 'Default' role for a user in the hub will assign the Default role defined by the site to the site user when they login through the User Access Hub. 
 
 ## Maintainers
 

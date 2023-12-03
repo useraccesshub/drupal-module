@@ -2,57 +2,158 @@
 
 /**
  * @file
- * Hooks for the useraccesshub module.
+ * Hook and helper functions for the User Access Hub module.
  */
 
-use Drupal\Core\Form\FormStateInterface;
-use Drupal\Core\Routing\RouteMatchInterface;
-use Drupal\Core\StringTranslation\TranslatableMarkup;
-use Drupal\Core\Url;
+/**
+ * Implements hook_permission().
+ */
+function useraccesshub_permission() {
+  return array(
+    'administer user access hub' => array(
+      'title' => t('Administer User Access Hub Configuration'),
+      'description' => t('Perform administration tasks for the User Access Hub module.'),
+      'restrict access' => TRUE,
+    ),
+  );
+}
+
+/**
+ * Implements hook_menu().
+ */
+function useraccesshub_menu() {
+
+  // API Endpoints.
+  $items['spoke/api/handshake'] = array(
+    'title' => 'User Access Hub Handshake Endpoint',
+    'page callback' => 'useraccesshub_endpoint_handshake',
+    'access callback' => TRUE,
+    'delivery callback' => 'useraccesshub_deliver_json_page',
+    'file' => 'useraccesshub.endpoint.inc',
+    'type' => MENU_CALLBACK,
+  );
+  $items['spoke/api/roles'] = array(
+    'title' => 'User Access Hub Roles Endpoint',
+    'page callback' => 'useraccesshub_endpoint_roles',
+    'access callback' => TRUE,
+    'delivery callback' => 'useraccesshub_deliver_json_page',
+    'file' => 'useraccesshub.endpoint.inc',
+    'type' => MENU_CALLBACK,
+  );
+  $items['spoke/api/sso'] = array(
+    'title' => 'User Access Hub SSO Endpoint',
+    'page callback' => 'useraccesshub_endpoint_sso',
+    'delivery callback' => 'useraccesshub_deliver_json_page',
+    'access callback' => TRUE,
+    'file' => 'useraccesshub.endpoint.inc',
+    'type' => MENU_CALLBACK,
+  );
+
+  // Configuration Pages.
+  $items['admin/config/useraccesshub'] = array(
+    'title' => 'User Access Hub',
+    'description' => 'Manage configuration for the User Access Hub module.',
+    'position' => 'right',
+    'weight' => -15, 
+    'page callback' => 'system_admin_menu_block_page',
+    'access arguments' => array('administer user access hub'),
+    'file' => 'system.admin.inc',
+    'file path' => drupal_get_path('module', 'system'),
+  );
+  $items['admin/config/useraccesshub/settings'] = array(
+    'title' => 'Settings',
+    'description' => 'Manage settings for the User Access Hub module.',
+    'page callback' => 'drupal_get_form',
+    'page arguments' => array('useracceshub_settings_form'),
+    'access arguments' => array('administer user access hub'),
+    'file' => 'useraccesshub.admin.inc',
+    'type' => MENU_NORMAL_ITEM | MENU_LOCAL_TASK,
+  );
+  $items['admin/config/useraccesshub/auth'] = array(
+    'title' => 'Authentication',
+    'description' => 'Review authentication settings for the User Access Hub module.',
+    'page callback' => 'drupal_get_form',
+    'page arguments' => array('useracceshub_authentication_form'),
+    'access arguments' => array('administer user access hub'),
+    'file' => 'useraccesshub.admin.inc',
+    'type' => MENU_NORMAL_ITEM | MENU_LOCAL_TASK,
+  );
+  $items['admin/config/useraccesshub/auth/key'] = array(
+    'title' => 'Generate new API key',
+    'description' => 'Generate a new API key.',
+    'page callback' => 'useraccesshub_generate_key_action',
+    'access arguments' => array('administer user access hub'),
+    'file' => 'useraccesshub.admin.inc',
+    'type' => MENU_LOCAL_ACTION,
+  );
+  $items['admin/config/useraccesshub/roles'] = array(
+    'title' => 'Roles',
+    'description' => 'Manage roles for the User Access Hub module.',
+    'page callback' => 'drupal_get_form',
+    'page arguments' => array('useracceshub_roles_form'),
+    'access arguments' => array('administer user access hub'),
+    'file' => 'useraccesshub.admin.inc',
+    'type' => MENU_NORMAL_ITEM | MENU_LOCAL_TASK,
+  );
+
+  return $items;
+}
 
 /**
  * Implements hook_help().
  */
-function useraccesshub_help($route_name, RouteMatchInterface $route_match) {
-  switch ($route_name) {
-    case 'help.page.useraccesshub':
-      $text = file_get_contents(dirname(__FILE__) . '/README.md');
-      if (!\Drupal::moduleHandler()->moduleExists('markdown')) {
-        return '<pre>' . $text . '</pre>';
+function useraccesshub_help($path, $arg) {
+  switch ($path) {
+    case 'admin/help#useraccesshub':
+
+      $filepath = dirname(__FILE__) . '/README.md';
+      if (file_exists($filepath)) {
+        $readme = file_get_contents($filepath);
       }
       else {
-        // Use the Markdown filter to render the README.
-        $filter_manager = \Drupal::service('plugin.manager.filter');
-        $settings = \Drupal::configFactory()->get('markdown.settings')->getRawData();
-        $config = ['settings' => $settings];
-        $filter = $filter_manager->createInstance('markdown', $config);
-        return $filter->process($text, 'en');
+        $filepath = dirname(__FILE__) . '/README.txt';
+        if (file_exists($filepath)) {
+          $readme = file_get_contents($filepath);
+        }
       }
+      if (!isset($readme)) {
+        return NULL;
+      }
+      if (module_exists('markdown')) {
+        $filters = module_invoke('markdown', 'filter_info');
+        $info = $filters['filter_markdown'];
+        if (function_exists($info['process callback'])) {
+          $output = $info['process callback']($readme, NULL);
+        }
+        else {
+          $output = '<pre>' . $readme . '</pre>';
+        }
+      }
+      else {
+        $output = '<pre>' . $readme . '</pre>';
+      }
+
+      return $output;
   }
-  return NULL;
 }
 
 /**
  * Implements hook_form_alter().
  */
-function useraccesshub_form_alter(array &$form, FormStateInterface $form_state, $form_id) {
-  if ($form_id == 'user_login_form' || $form_id == 'user_pass' || $form_id == 'user_form') {
-    /** @var \Drupal\Core\Config\ImmutableConfig $config */
-    $config = \Drupal::config('useraccesshub.settings');
-    if ($config->get('enabled')) {
+function useraccesshub_form_alter(array &$form, $form_state, $form_id) {
+  if ($form_id == 'user_login' || $form_id == 'user_pass' || $form_id == 'user_profile_form') {
+    if (variable_get('useraccesshub_enabled')) {
       switch ($form_id) {
 
         // User Login Form.
-        case 'user_login_form':
+        case 'user_login':
           $form['useraccesshub_wrapper'] = [
             '#type' => 'fieldset',
-            '#title' => new TranslatableMarkup('User Access Hub'),
+            '#title' => t('User Access Hub'),
             '#weight' => 100,
           ];
           $form['useraccesshub_wrapper']['sso'] = [
-            '#type' => 'link',
-            '#title' => new TranslatableMarkup('Login with User Access Hub'),
-            '#url' => Url::fromUri('https://www.useraccesshub.com/user/login'),
+            '#markup' => l(t('Login with User Access Hub'), 'https://www.useraccesshub.com/user/login'),
           ];
           $form['#validate'][] = '_useraccesshub_validate_login';
           break;
@@ -61,31 +162,27 @@ function useraccesshub_form_alter(array &$form, FormStateInterface $form_state, 
         case 'user_pass':
           $form['useraccesshub_wrapper'] = [
             '#type' => 'fieldset',
-            '#title' => new TranslatableMarkup('User Access Hub'),
+            '#title' => t('User Access Hub'),
             '#weight' => 100,
           ];
-          $form['da_wrapper']['sso'] = [
-            '#type' => 'link',
-            '#title' => new TranslatableMarkup('Reset password with User Access Hub'),
-            '#url' => Url::fromUri('https://www.useraccesshub.com/user/password'),
+          $form['useraccesshub_wrapper']['sso'] = [
+            '#markup' => l(t('Reset password with User Access Hub'), 'https://www.useraccesshub.com/user/password'),
           ];
           $form['#validate'][] = '_useraccesshub_validate_password';
           break;
 
         // User Edit Form.
-        case 'user_form':
-          $roles = \Drupal::currentUser()->getRoles(TRUE);
-          $managed_roles = array_intersect($config->get('roles'), $roles);
+        case 'user_profile_form':
+          global $user;
+          $managed_roles = array_intersect(variable_get('useraccesshub_roles'), array_keys($user->roles));
           if (count($managed_roles)) {
             $form['account']['mail']['#disabled'] = TRUE;
 
             // Add a note to the description so people know why the email
             // address is disabled.
-            $description = $form['account']['mail']['#description']->getUntranslatedString();
-            $args = $form['account']['mail']['#description']->getArguments();
-            $options = $form['account']['mail']['#description']->getOptions();
-            $description .= '<br/>This field is disabled because this account is managed by User Access Hub.';
-            $form['account']['mail']['#description'] = new TranslatableMarkup($description, $args, $options);
+            $description = $form['account']['mail']['#description'];
+            $description .= t('<br/>This field is disabled because this account is managed by User Access Hub.');
+            $form['account']['mail']['#description'] = $description;
           }
           break;
       }
@@ -94,30 +191,62 @@ function useraccesshub_form_alter(array &$form, FormStateInterface $form_state, 
 }
 
 /**
+ * Delivery callback for JSON endoints.
+ *
+ * @param string $page_callback_result
+ *   The json encoded string to deliver.
+ */
+function useraccesshub_deliver_json_page($page_callback_result) {
+  drupal_add_http_header('Content-Type', 'application/json');
+
+  if (isset($_SERVER['HTTP_ACCEPT_ENCODING']) && strpos($_SERVER['HTTP_ACCEPT_ENCODING'], 'gzip') !== FALSE) {
+    $page_callback_result = gzencode($page_callback_result, 9, FORCE_GZIP);
+    drupal_add_http_header('Content-Encoding', 'gzip');
+  }
+
+  print $page_callback_result;
+}
+
+/**
+ * Generate API Key.
+ *
+ * @param int $length
+ *   The required length of the key.
+ * @param string $chars
+ *   Characters to build the key with.
+ *
+ * @return string
+ *   The generated key.
+ */
+function _useraccesshub_generate_key($length = 255, $chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz') {
+  $key = '';
+
+  $seed = str_split($chars);
+  $max = count($seed) - 1;
+
+  for ($i = 0; $i < $length; $i++) {
+    $key .= $seed[random_int(0, $max)];
+  }
+
+  return $key;
+}
+
+/**
  * Validate Login.
  *
  * @param array $form
  *   The form to validate.
- * @param \Drupal\Core\Form\FormStateInterface $form_state
+ * @param array $form_state
  *   The form state.
  */
-function _useraccesshub_validate_login(array &$form, FormStateInterface $form_state) {
-  /** @var \Drupal\Core\Config\ImmutableConfig $config */
-  $config = \Drupal::config('useraccesshub.settings');
-  if ($config->get('enabled')) {
+function _useraccesshub_validate_login(array &$form, $form_state) {
 
-    // Prevent login if the user has a role that is managed by User Access Hub,
-    // unless local accounts are allowed.
-    if (!$config->get('allow_local')) {
-      $values = $form_state->getValues();
-      $user = user_load_by_name($values['name']);
-      if ($user) {
-        $roles = $user->getRoles(TRUE);
-        $managed_roles = array_intersect($config->get('roles'), $roles);
-        if (count($managed_roles)) {
-          $form_state->setErrorByName('name', new TranslatableMarkup('This user must login using User Access Hub.'));
-        }
-      }
+  // Prevent login if the user has a role that is managed by User Access Hub,
+  // unless local accounts are allowed.
+  if (variable_get('useraccesshub_enabled') && !variable_get('useraccesshub_allow_local')) {
+    $user = user_load_by_name($form_state['values']['name']);
+    if ($user && array_intersect(variable_get('useraccesshub_roles'), array_keys($user->roles))) {
+      form_set_error('name', t('This user must login using User Access Hub.'));
     }
   }
 }
@@ -127,29 +256,20 @@ function _useraccesshub_validate_login(array &$form, FormStateInterface $form_st
  *
  * @param array $form
  *   The form to validate.
- * @param \Drupal\Core\Form\FormStateInterface $form_state
+ * @param array $form_state
  *   The form state.
  */
-function _useraccesshub_validate_password(array &$form, FormStateInterface $form_state) {
-  /** @var \Drupal\Core\Config\ImmutableConfig $config */
-  $config = \Drupal::config('useraccesshub.settings');
-  if ($config->get('enabled')) {
+function _useraccesshub_validate_password(array &$form, $form_state) {
 
-    // Prevent password retrieval if the user has a role that is managed by
-    // User Access Hub, unless local accounts are allowed.
-    if (!$config->get('allow_local')) {
-      $values = $form_state->getValues();
-      $user = user_load_by_name($values['name']);
-      if (!$user) {
-        $user = user_load_by_mail($values['name']);
-      }
-      if ($user) {
-        $roles = $user->getRoles(TRUE);
-        $managed_roles = array_intersect($config->get('roles'), $roles);
-        if (count($managed_roles)) {
-          $form_state->setErrorByName('name', new TranslatableMarkup('Password retrieval for this user must be done using User Access Hub.'));
-        }
-      }
+  // Prevent password retrieval if the user has a role that is managed by
+  // User Access Hub, unless local accounts are allowed.
+  if (variable_get('useraccesshub_enabled') && !variable_get('useraccesshub_allow_local')) {
+    $user = user_load_by_name($form_state['values']['name']);
+    if (!$user) {
+      $user = user_load_by_mail($form_state['values']['name']);
+    }
+    if ($user && array_intersect(variable_get('useraccesshub_roles'), array_keys($user->roles))) {
+      form_set_error('name', t('Password retrieval for this user must be done using User Access Hub.'));
     }
   }
 }
