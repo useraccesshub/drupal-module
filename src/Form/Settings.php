@@ -29,6 +29,12 @@ class Settings extends ConfigFormBase {
       '#title' => $this->t('Enable all of the User Access Hub functionality.'),
       '#default_value' => $config->get('enabled'),
     ];
+    $form['redirect'] = [
+      '#type' => 'textfield',
+      '#title' => $this->t('Redirect URL/Path'),
+      '#description' => $this->t('Where to redirect the user after a login, including a preceeding /. For example: /user.'),
+      '#default_value' => $config->get('redirect'),
+    ];
 
     return $form;
   }
@@ -42,6 +48,7 @@ class Settings extends ConfigFormBase {
     $values = $form_state->getValues();
     $config = $this->config('useraccesshub.settings');
     $config->set('enabled', $values['enabled']);
+    $config->set('redirect', $values['redirect']);
     $config->save();
   }
 

@@ -48,9 +48,15 @@ class Roles extends ConfigFormBase {
     $roles = [];
     /** @var \Drupal\user\Entity\Role $role */
     foreach ($role_entities as $role_id => $role) {
-      if ($role_id != 'anonymous' && $role_id != 'authenticated') {
+      if ($role_id != 'anonymous') {
         $roles[$role_id] = $role->label();
       }
+    }
+
+    // Remove authenticated so it can't be selected.
+    $trimmed_roles = $roles;
+    if (isset($trimmed_roles['authenticated'])) {
+      unset($trimmed_roles['authenticated']);
     }
 
     $form['role_wrapper'] = [
@@ -62,9 +68,16 @@ class Roles extends ConfigFormBase {
       '#title_display' => 'invisible',
       '#title' => $this->t('Roles'),
       '#description' => $this->t('Select which roles should have SSO login enabled from the User Access Hub. All roles not selected will still be able to login using the site login form.'),
-      '#options' => $roles,
+      '#options' => $trimmed_roles,
       '#default_value' => $config->get('roles'),
     ];
+    $form['role_wrapper']['default_role'] = array(
+      '#type' => 'select',
+      '#title' => t('Default Role'),
+      '#description' => t('Select which role should be considered the default.'),
+      '#options' => $roles,
+      '#default_value' => $config->get('default_role'),
+    );
     $form['allow_local'] = [
       '#type' => 'checkbox',
       '#title' => $this->t('Allow local accounts to login (for managed roles above).'),

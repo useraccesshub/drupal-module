@@ -5,9 +5,11 @@ namespace Drupal\useraccesshub\Controller;
 use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Routing\TrustedRedirectResponse;
+use Drupal\Core\Url;
 use Drupal\useraccesshub\Utility\ApiKey;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
@@ -197,18 +199,21 @@ class Api extends ControllerBase {
             );
         }
 
-        // Default role is "authenticated" and if the default is set (role = 0)
-        // then don't set any roles as "authenticated" is implied and always
-        // set by Drupal.
-        $roles = array_filter($message->data->roles);
-        foreach ($roles as $role) {
+        // Set the roles.
+        foreach ($message->data->roles as $role) {
+          if ($role == 0) {
+            $role = $config->get('default_role');
+          }
           $user->addRole($role);
         }
+
+        // Login the user in.
         $user->save();
         user_login_finalize($user);
 
-        // @todo redirect somewhere better.
-        return $this->redirect('user.page');
+        // Redirect.
+        $redirect = Url::fromUserInput($config->get('redirect'));
+        return new RedirectResponse($redirect->toString());
     }
   }
 

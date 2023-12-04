@@ -1,5 +1,10 @@
 # Changelog
 
+## User Access Hub 1.0.4, 2023-12-03
+
+- Added a default role configuration option.
+- Added a redirect URL configuration option.
+
 ## User Access Hub 1.0.3, 2023-12-02
 
 - Routes had wrong permissions.

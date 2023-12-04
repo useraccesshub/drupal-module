@@ -68,6 +68,7 @@ function useraccesshub_install() {
     }
   }
   $config->set('roles', array_keys($roles));
+  $config->set('default_role', 'authenticated');
 
   // Default everything else.
   $config->set('allow_local', TRUE);
@@ -75,6 +76,7 @@ function useraccesshub_install() {
   $config->set('handshake_enabled', TRUE);
   $config->set('public_key', '');
   $config->set('site_id', '');
+  $config->set('redirect', '/user');
 
   $config->save();
 }

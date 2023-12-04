@@ -23,3 +23,9 @@ useraccesshub.settings:
     site_id:
       type: integer
       label: "The site ID from User Access Hub."
+    redirect:
+      type: string
+      label: "The redirect URL/path."
+    default_role:
+      type: string
+      label: "The default role."
