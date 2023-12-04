@@ -24,6 +24,12 @@ function useracceshub_settings_form(array $form, array &$form_state) {
     '#title' => t('Enable all of the User Access Hub functionality.'),
     '#default_value' => variable_get('useraccesshub_enabled', FALSE),
   );
+  $form['useraccesshub_redirect'] = array(
+    '#type' => 'textfield',
+    '#title' => t('Redirect URL/Path'),
+    '#description' => t('Where to redirect the user after a login, including a preceeding /. For example: /user.'),
+    '#default_value' => variable_get('useraccesshub_redirect', '/user'),
+  );
 
   return system_settings_form($form);
 }

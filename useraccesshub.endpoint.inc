@@ -86,8 +86,7 @@ function useraccesshub_endpoint_sso() {
     // to the User Access Hub for user login/validation.
     case 'GET':
       drupal_add_http_header('Status', '302 Found');
-      // drupal_add_http_header('Location', 'https://www.useraccesshub.com.com/sso/request?site=' . variable_get('useraccesshub_site_id'));
-      drupal_add_http_header('Location', 'http://drupaladmin.com/sso/request?site=' . variable_get('useraccesshub_site_id'));
+      drupal_add_http_header('Location', 'https://www.useraccesshub.com.com/sso/request?site=' . variable_get('useraccesshub_site_id'));
       break;
 
     // Once the user has logged into the User Access Hub and is validated, the
@@ -173,8 +172,7 @@ function useraccesshub_endpoint_sso() {
 
       // Redirect.
       drupal_add_http_header('Status', '302 Found');
-      // @todo redirect somewhere better.
-      drupal_add_http_header('Location', '/user');
+      drupal_add_http_header('Location', variable_get('useraccesshub_redirect', '/user'));
       break;
   }
 

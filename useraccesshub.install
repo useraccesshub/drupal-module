@@ -63,4 +63,5 @@ function useraccesshub_install() {
   variable_set('useraccesshub_handshake_enabled', TRUE);
   variable_set('useraccesshub_public_key', '');
   variable_set('useraccesshub_site_id', '');
+  variable_set('useraccesshub_redirect', '/user');
 }
