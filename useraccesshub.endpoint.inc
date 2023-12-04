@@ -139,13 +139,11 @@ function useraccesshub_endpoint_sso() {
         // If local accounts are allowed, don't change anything about the
         // user (except adding the role below).
         if (!variable_get('useraccesshub_allow_local')) {
-
-          // Reset the roles of the user.
           $account->roles = array();
-
-          // Reset the password.
           $account->pass = _useraccesshub_generate_key(128);
         }
+
+        $account = user_save($account);
       }
       else {
         $account = array(
@@ -159,14 +157,21 @@ function useraccesshub_endpoint_sso() {
       }
 
       // Set the roles.
-      $account->roles = array_filter($message->data->roles);
-      // @todo default role.
+      foreach ($message->data->roles as $rid) {
+        if ($rid == 0) {
+          user_multiple_role_edit(array($account->uid), 'add_role', variable_get('useraccesshub_default_role'));
+        }
+        else {
+          user_multiple_role_edit(array($account->uid), 'add_role', $rid);
+        }
+      }
 
-      $account = user_save($account);
+      // Log the user in.
       global $user;
       $user = $account;
       user_login_finalize();
 
+      // Redirect.
       drupal_add_http_header('Status', '302 Found');
       // @todo redirect somewhere better.
       drupal_add_http_header('Location', '/user');
