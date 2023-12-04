@@ -4,6 +4,7 @@
 
 - Added a default role configuration option.
 - Added a redirect URL configuration option.
+- Minor documentation fixes.
 
 ## User Access Hub 1.0.3, 2023-12-02
 
