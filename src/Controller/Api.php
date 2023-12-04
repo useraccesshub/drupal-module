@@ -313,7 +313,7 @@ class Api extends ControllerBase {
   }
 
   /**
-   * API Key error response.
+   * Login error response.
    *
    * @return \Symfony\Component\HttpFoundation\JsonResponse
    *   The error response.
