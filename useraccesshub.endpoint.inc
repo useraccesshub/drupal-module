@@ -45,7 +45,7 @@ function useraccesshub_endpoint_handshake() {
  * Handle roles.
  */
 function useraccesshub_endpoint_roles() {
-  if (!_useraccesshub_validate_method(['GET'])) {
+  if (!_useraccesshub_validate_method(['POST'])) {
     return _useraccesshub_error_response_method();
   }
 
