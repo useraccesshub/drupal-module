@@ -12,7 +12,7 @@ useraccesshub.roles:
     _controller: '\Drupal\useraccesshub\Controller\Api::handleRoles'
   requirements:
     _permission: "access content"
-  methods: [GET]
+  methods: [POST]
 useraccesshub.sso:
   path: /spoke/api/sso
   defaults:

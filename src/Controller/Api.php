@@ -221,7 +221,7 @@ class Api extends ControllerBase {
    * Handle roles.
    */
   public function handleRoles() {
-    if (!$this->validateMethod(['GET'])) {
+    if (!$this->validateMethod(['POST'])) {
       return $this->errorResponseMethod();
     }
 
