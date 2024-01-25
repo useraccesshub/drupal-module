@@ -231,10 +231,19 @@ class Api extends ControllerBase {
       $this->errorResponseSignature();
     }
 
-    $body = $this->requestStack->getCurrentRequest()->getContent();
+    $body = $request->getContent();
     $signature = base64_decode($request->headers->get('signature'));
     if (!$signature || !$this->validateSignature($body, $signature)) {
       return $this->errorResponseSignature();
+    }
+
+    if ($errors = $this->validateBody($body, ['created', 'expiry'])) {
+      return $this->errorResponseBody($errors);
+    }
+
+    $message = json_decode($body);
+    if (!$this->validateTimes($message)) {
+      return $this->errorResponseTimes();
     }
 
     $output = [
