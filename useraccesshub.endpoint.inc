@@ -59,6 +59,15 @@ function useraccesshub_endpoint_roles() {
     return _useraccesshub_error_response_signature();
   }
 
+  if ($errors = _useraccesshub_validate_body($body, array('created', 'expiry'))) {
+    return _useraccesshub_error_response_body($errors);
+  }
+
+  $message = json_decode($body);
+  if (!_useraccesshub_validate_times($message)) {
+    return _useraccesshub_error_response_times();
+  }
+
   $output = [
     'roles' => user_roles(TRUE),
   ];
