@@ -161,7 +161,7 @@ function useraccesshub_endpoint_sso() {
           'status' => 1,
         );
 
-        $account = user_save(NULL, $user);
+        $account = user_save(NULL, $account);
       }
 
       // Set the roles.
