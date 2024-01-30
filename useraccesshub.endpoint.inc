@@ -95,7 +95,7 @@ function useraccesshub_endpoint_sso() {
     // to the User Access Hub for user login/validation.
     case 'GET':
       drupal_add_http_header('Status', '302 Found');
-      drupal_add_http_header('Location', 'https://www.useraccesshub.com.com/sso/request?site=' . variable_get('useraccesshub_site_id'));
+      drupal_add_http_header('Location', 'https://www.useraccesshub.com/sso/request?site=' . variable_get('useraccesshub_site_id'));
       break;
 
     // Once the user has logged into the User Access Hub and is validated, the
