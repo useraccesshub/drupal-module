@@ -1,5 +1,14 @@
 # Changelog
 
+## User Access Hub 1.0.6, 2024-01-29
+
+- Issue #3417916 - Unable to login after update.
+
+## User Access Hub 1.0.5, 2024-01-25
+
+- Issue #3415643 - Roles endpoint should accept POST rather than GET
+- Issue #3415644 - Add time validation on roles endpoint
+
 ## User Access Hub 1.0.4, 2023-12-03
 
 - Added a default role configuration option.
