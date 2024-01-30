@@ -5,7 +5,6 @@ namespace Drupal\useraccesshub\Controller;
 use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Routing\TrustedRedirectResponse;
-use Drupal\Core\Url;
 use Drupal\useraccesshub\Utility\ApiKey;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -212,8 +211,7 @@ class Api extends ControllerBase {
         user_login_finalize($user);
 
         // Redirect.
-        $redirect = Url::fromUserInput(empty($config->get('redirect')) ? $config->get('redirect') : '/user');
-        return new RedirectResponse($redirect->toString());
+        return new RedirectResponse(empty($config->get('redirect')) ? '/user' : $config->get('redirect'));
     }
   }
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## User Access Hub 1.0.7, 2024-01-29
+
+- Issue #3417916 - Unable to login after update.
+
 ## User Access Hub 1.0.6, 2024-01-29
 
 - Issue #3417916 - Unable to login after update.
