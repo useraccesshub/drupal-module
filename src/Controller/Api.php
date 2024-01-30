@@ -212,7 +212,7 @@ class Api extends ControllerBase {
         user_login_finalize($user);
 
         // Redirect.
-        $redirect = Url::fromUserInput($config->get('redirect'));
+        $redirect = Url::fromUserInput(empty($config->get('redirect')) ? $config->get('redirect') : '/user');
         return new RedirectResponse($redirect->toString());
     }
   }
