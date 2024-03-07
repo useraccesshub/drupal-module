@@ -1,5 +1,9 @@
 # Changelog
 
+## User Access Hub 1.0.8, 2024-03-07
+
+- Issue #3426216 - Prevent locked roles from being selected as default
+
 ## User Access Hub 1.0.7, 2024-01-29
 
 - Issue #3417916 - Unable to login after update.
