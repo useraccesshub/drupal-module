@@ -103,6 +103,9 @@ function useracceshub_roles_form(array $form, array &$form_state) {
   $form = array();
 
   $roles = user_roles(TRUE);
+  if (isset($roles[DRUPAL_AUTHENTICATED_RID])) {
+    unset($roles[DRUPAL_AUTHENTICATED_RID]);
+  }
 
   $form['role_wrapper'] = array(
     '#type' => 'fieldset',
