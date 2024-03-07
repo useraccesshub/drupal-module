@@ -1,5 +1,9 @@
 # Changelog
 
+## User Access Hub 7.x-1.2, 2024-03-07
+
+Issue #3426216 - Prevent locked roles from being selected as default
+
 ## User Access Hub 7.x-1.1, 2024-01-29
 
 - Typo on endpoint domain.
