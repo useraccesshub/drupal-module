@@ -5,6 +5,7 @@ namespace Drupal\useraccesshub\Form;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Form\ConfigFormBase;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\user\RoleInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
@@ -48,15 +49,11 @@ class Roles extends ConfigFormBase {
     $roles = [];
     /** @var \Drupal\user\Entity\Role $role */
     foreach ($role_entities as $role_id => $role) {
-      if ($role_id != 'anonymous') {
-        $roles[$role_id] = $role->label();
+      // Remove authenticated and anonymous so they can't be selected.
+      if ($role_id == RoleInterface::ANONYMOUS_ID || $role_id == RoleInterface::AUTHENTICATED_ID) {
+        continue;
       }
-    }
-
-    // Remove authenticated so it can't be selected.
-    $trimmed_roles = $roles;
-    if (isset($trimmed_roles['authenticated'])) {
-      unset($trimmed_roles['authenticated']);
+      $roles[$role_id] = $role->label();
     }
 
     $form['role_wrapper'] = [
@@ -68,7 +65,7 @@ class Roles extends ConfigFormBase {
       '#title_display' => 'invisible',
       '#title' => $this->t('Roles'),
       '#description' => $this->t('Select which roles should have SSO login enabled from the User Access Hub. All roles not selected will still be able to login using the site login form.'),
-      '#options' => $trimmed_roles,
+      '#options' => $roles,
       '#default_value' => $config->get('roles'),
     ];
     $form['role_wrapper']['default_role'] = array(
