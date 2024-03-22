@@ -94,6 +94,7 @@ class Roles extends ConfigFormBase {
     $config = $this->config('useraccesshub.settings');
     $config->set('allow_local', $values['allow_local']);
     $config->set('roles', array_keys(array_filter($values['roles'])));
+    $config->set('default_role', $values['default_role']);
     $config->save();
   }
 

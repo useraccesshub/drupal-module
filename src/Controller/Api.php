@@ -201,7 +201,14 @@ class Api extends ControllerBase {
         // Set the roles.
         foreach ($message->data->roles as $role) {
           if ($role == 0) {
-            $role = $config->get('default_role');
+
+            // Skip the default role if it's not set.
+            if ($config->get('default_role')) {
+              $role = $config->get('default_role');
+            }
+            else {
+              continue;
+            }
           }
           $user->addRole($role);
         }

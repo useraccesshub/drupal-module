@@ -68,7 +68,6 @@ function useraccesshub_install() {
     }
   }
   $config->set('roles', array_keys($roles));
-  $config->set('default_role', 'authenticated');
 
   // Default everything else.
   $config->set('allow_local', TRUE);
