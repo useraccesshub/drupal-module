@@ -1,5 +1,10 @@
 # Changelog
 
+## User Access Hub 1.0.9, 2024-03-21
+
+- Issue #3432810 - Cannot de-select roles
+- Issue #3432873 - Default role is set to 'authenticated' and should not be set during installation.
+
 ## User Access Hub 1.0.8, 2024-03-07
 
 - Issue #3426216 - Prevent locked roles from being selected as default
