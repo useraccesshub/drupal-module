@@ -42,6 +42,57 @@ function useraccesshub_endpoint_handshake() {
 }
 
 /**
+ * Handle packages.
+ */
+function useraccesshub_endpoint_packages() {
+  if (!_useraccesshub_validate_method(['POST'])) {
+    return _useraccesshub_error_response_method();
+  }
+
+  if (!$_SERVER['HTTP_SIGNATURE']) {
+    return _useraccesshub_error_response_signature();
+  }
+
+  $body = file_get_contents('php://input');
+  $signature = base64_decode($_SERVER['HTTP_SIGNATURE']);
+  if (!$signature || !_useraccesshub_validate_signature($body, $signature)) {
+    return _useraccesshub_error_response_signature();
+  }
+
+  if ($errors = _useraccesshub_validate_body($body, array('created', 'expiry'))) {
+    return _useraccesshub_error_response_body($errors);
+  }
+
+  $message = json_decode($body);
+  if (!_useraccesshub_validate_times($message)) {
+    return _useraccesshub_error_response_times();
+  }
+
+  $output = [];
+
+  // Extract core, module and theme data.
+  module_load_include('inc', 'update', 'update.compare');
+  $module_data = system_rebuild_module_data();
+  $theme_data = system_rebuild_theme_data();
+
+  // Aggregate package data.
+  $package_data = [];
+  _update_process_info_list($package_data, $module_data, 'module', TRUE);
+  _update_process_info_list($package_data, $theme_data, 'theme', TRUE);
+
+  // Filter down into packages.
+  foreach ($package_data as $package_id => $package) {
+    $output[] = [
+      'name' => $package_id,
+      'type' => $package['project_type'],
+      'version' => $package['info']['version'],
+    ];
+  }
+
+  return json_encode($output);
+}
+
+/**
  * Handle roles.
  */
 function useraccesshub_endpoint_roles() {

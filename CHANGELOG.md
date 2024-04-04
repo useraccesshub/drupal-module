@@ -1,5 +1,9 @@
 # Changelog
 
+## User Access Hub 7.x-1.4, 2024-XX-XX
+
+- Added /spoke/api/packages endpoint to allow the hub to pull core/module/theme data.
+
 ## User Access Hub 7.x-1.3, 2024-03-07
 
 - Issue #3426216 - Prevent locked roles from being selected as default

@@ -32,6 +32,14 @@ function useraccesshub_menu() {
     'file' => 'useraccesshub.endpoint.inc',
     'type' => MENU_CALLBACK,
   );
+  $items['spoke/api/packages'] = array(
+    'title' => 'User Access Hub Packages Endpoint',
+    'page callback' => 'useraccesshub_endpoint_packages',
+    'access callback' => TRUE,
+    'delivery callback' => 'useraccesshub_deliver_json_page',
+    'file' => 'useraccesshub.endpoint.inc',
+    'type' => MENU_CALLBACK,
+  );
   $items['spoke/api/roles'] = array(
     'title' => 'User Access Hub Roles Endpoint',
     'page callback' => 'useraccesshub_endpoint_roles',
