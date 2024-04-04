@@ -4,7 +4,10 @@ namespace Drupal\useraccesshub\Controller;
 
 use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Controller\ControllerBase;
+use Drupal\Core\Extension\ModuleExtensionList;
+use Drupal\Core\Extension\ThemeHandlerInterface;
 use Drupal\Core\Routing\TrustedRedirectResponse;
+use Drupal\Core\Utility\ProjectInfo;
 use Drupal\useraccesshub\Utility\ApiKey;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -17,14 +20,28 @@ use Symfony\Component\HttpFoundation\RequestStack;
 class Api extends ControllerBase {
 
   /**
-   * Request Stack.
+   * Module extension list.
+   *
+   * @var \Drupal\Core\Extension\ModuleExtensionList
+   */
+  protected ModuleExtensionList $moduleExtensionList;
+
+  /**
+   * Request stack.
    *
    * @var \Symfony\Component\HttpFoundation\RequestStack
    */
   protected RequestStack $requestStack;
 
   /**
-   * Time Manager.
+   * Theme handler.
+   *
+   * @var \Drupal\Core\Extension\ThemeHandlerInterface
+   */
+  protected ThemeHandlerInterface $themeHandler;
+
+  /**
+   * Time manager.
    *
    * @var \Drupal\Component\Datetime\TimeInterface
    */
@@ -38,6 +55,8 @@ class Api extends ControllerBase {
     $instance->configFactory = $container->get('config.factory');
     $instance->requestStack = $container->get('request_stack');
     $instance->timeManager = $container->get('datetime.time');
+    $instance->moduleExtensionList = $container->get('extension.list.module');
+    $instance->themeHandler = $container->get('theme_handler');
 
     return $instance;
   }
@@ -220,6 +239,59 @@ class Api extends ControllerBase {
         // Redirect.
         return new RedirectResponse(empty($config->get('redirect')) ? '/user' : $config->get('redirect'));
     }
+  }
+
+  /**
+   * Handle packages.
+   */
+  public function handlePackages() {
+    if (!$this->validateMethod(['POST'])) {
+      return $this->errorResponseMethod();
+    }
+
+    /** @var \Symfony\Component\HttpFoundation\Request $request */
+    $request = $this->requestStack->getCurrentRequest();
+    if (!$request->headers->has('signature')) {
+      $this->errorResponseSignature();
+    }
+
+    $body = $request->getContent();
+    $signature = base64_decode($request->headers->get('signature'));
+    if (!$signature || !$this->validateSignature($body, $signature)) {
+      return $this->errorResponseSignature();
+    }
+
+    if ($errors = $this->validateBody($body, ['created', 'expiry'])) {
+      return $this->errorResponseBody($errors);
+    }
+
+    $message = json_decode($body);
+    if (!$this->validateTimes($message)) {
+      return $this->errorResponseTimes();
+    }
+
+    $packages = [];
+
+    // Extract core, module and theme data.
+    $module_data = $this->moduleExtensionList->reset()->getList();
+    $theme_data = $this->themeHandler->rebuildThemeData();
+
+    // Aggregate package data.
+    $package_data = [];
+    $project_info = new ProjectInfo();
+    $project_info->processInfoList($package_data, $module_data, 'module', TRUE);
+    $project_info->processInfoList($package_data, $theme_data, 'theme', TRUE);
+
+    // Filter down into packages.
+    foreach ($package_data as $package_id => $package) {
+      $packages[] = [
+        'name' => $package_id,
+        'type' => $package['project_type'],
+        'version' => $package['info']['version'],
+      ];
+    }
+
+    return $this->prepareResponse($packages);
   }
 
   /**

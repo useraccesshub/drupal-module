@@ -6,6 +6,15 @@ useraccesshub.handshake:
   requirements:
     _permission: "access content"
   methods: [POST]
+useraccesshub.packages:
+  path: /spoke/api/packages
+  defaults:
+    _controller: '\Drupal\useraccesshub\Controller\Api::handlePackages'
+  requirements:
+    _permission: "access content"
+  methods: [POST]
+  options:
+    no_cache: "TRUE"
 useraccesshub.roles:
   path: /spoke/api/roles
   defaults:

@@ -1,5 +1,9 @@
 # Changelog
 
+## User Access Hub 1.0.10, 2024-XX-XX
+
+- Added /spoke/api/packages endpoint to allow the hub to pull core/module/theme data.
+
 ## User Access Hub 1.0.9, 2024-03-21
 
 - Issue #3432810 - Cannot de-select roles
