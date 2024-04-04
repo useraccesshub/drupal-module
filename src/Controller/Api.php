@@ -270,7 +270,7 @@ class Api extends ControllerBase {
       return $this->errorResponseTimes();
     }
 
-    $packages = [];
+    $output = [];
 
     // Extract core, module and theme data.
     $module_data = $this->moduleExtensionList->reset()->getList();
@@ -284,14 +284,14 @@ class Api extends ControllerBase {
 
     // Filter down into packages.
     foreach ($package_data as $package_id => $package) {
-      $packages[] = [
+      $output[] = [
         'name' => $package_id,
         'type' => $package['project_type'],
         'version' => $package['info']['version'],
       ];
     }
 
-    return $this->prepareResponse($packages);
+    return $this->prepareResponse($output);
   }
 
   /**
