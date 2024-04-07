@@ -1,8 +1,9 @@
 # Changelog
 
-## User Access Hub 1.0.10, 2024-XX-XX
+## User Access Hub 1.0.10, 2024-04-07
 
 - Added /spoke/api/packages endpoint to allow the hub to pull core/module/theme data.
+- Issue #3435299 - Automated Drupal 11 compatibility fixes for useraccesshub.
 
 ## User Access Hub 1.0.9, 2024-03-21
 
