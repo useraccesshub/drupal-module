@@ -1,5 +1,9 @@
 # Changelog
 
+## User Access Hub 7.x-1.5, 2024-04-18
+
+- Added two drush commands to enable and disable the handshake endpoint.
+
 ## User Access Hub 7.x-1.4, 2024-04-07
 
 - Added /spoke/api/packages endpoint to allow the hub to pull core/module/theme data.
