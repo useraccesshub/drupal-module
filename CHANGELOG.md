@@ -1,5 +1,10 @@
 # Changelog
 
+## User Access Hub 1.0.10, 2024-04-18
+
+- Added phpstan and config file, fixed some phpcs issues.
+- Added two drush commands to enable and disable the handshake endpoint.
+
 ## User Access Hub 1.0.10, 2024-04-07
 
 - Added /spoke/api/packages endpoint to allow the hub to pull core/module/theme data.

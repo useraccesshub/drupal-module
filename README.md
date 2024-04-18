@@ -14,6 +14,7 @@ Submit bug reports and feature suggestions, or track changes in the [issue queue
 - Recommended modules
 - Installation
 - Configuration
+- Drush Commands
 - Maintainers
 - Development
 
@@ -41,6 +42,22 @@ Install as you would normally install a contributed Drupal module. For further i
 1. To enable all User Access Hub functionality, the final step is to check the 'Enable all of the User Access Hub functionality.' checkbox on Configuration > User Access Hub > Settings.
 
 The Drupal core roles of 'Anonymous' and 'Authenticated' are not available on the Configuration > User Access Hub > Roles form. Anonymous users do not need to login and all users that are created will also get the 'Authenticated' role. User Access Hub is meant to be used with defined site roles, however selecting the 'Default' role for a user in the hub will assign the default role to the site user when they login through the User Access Hub. 
+
+## Drush Commands
+
+There are two drush commands that allow for enabling and disabling the handshake endpoint, for situations where a site needs to be re-connected.
+
+Enable the handshake endpoint:
+
+```bash
+drush uah:hen
+```
+
+Disable the handshake endpoint:
+
+```bash
+drush uah:hd
+```
 
 ## Maintainers
 
