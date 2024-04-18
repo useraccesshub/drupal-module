@@ -15,6 +15,7 @@ Submit bug reports and feature suggestions, or track changes in the [issue queue
 - Installation
 - Configuration
 - Maintainers
+- Development
 
 ## Requirements
 
@@ -44,3 +45,25 @@ The Drupal core roles of 'Anonymous' and 'Authenticated' are not available on th
 ## Maintainers
 
 - Scott Joudry - [slydevil](https://www.drupal.org/u/slydevil)
+
+## Development
+
+Make sure the dev tools are available:
+
+```bash
+composer install
+```
+
+Check the code using phpcs from the module directory:
+
+```bash
+./vendor/bin/phpcs -p --ignore=vendor
+```
+
+Check the code using phpstan from the site root (requires a Drupal site with module installed):
+
+```bash
+./web/modules/contrib/useraccesshub/vendor/bin/phpstan analyse -c ./web/modules/contrib/useraccesshub/phpstan.neon
+```
+
+Modify phpstan and phpcs configuration in phpstan.neon and phpcs.xml.dist respectively.

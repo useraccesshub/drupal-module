@@ -1,0 +1,10 @@
+parameters:
+  level: 1
+  scanFiles:
+    - ../../../core/includes/install.inc
+    - ../../../core/modules/user/user.module
+    - ../../../core/modules/user/src/RoleInterface.php
+  paths:
+    - src
+    - useraccesshub.install
+    - useraccesshub.module

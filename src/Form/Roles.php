@@ -68,13 +68,13 @@ class Roles extends ConfigFormBase {
       '#options' => $roles,
       '#default_value' => $config->get('roles'),
     ];
-    $form['role_wrapper']['default_role'] = array(
+    $form['role_wrapper']['default_role'] = [
       '#type' => 'select',
-      '#title' => t('Default Role'),
-      '#description' => t('Select which role should be considered the default.'),
+      '#title' => $this->t('Default Role'),
+      '#description' => $this->t('Select which role should be considered the default.'),
       '#options' => $roles,
       '#default_value' => $config->get('default_role'),
-    );
+    ];
     $form['allow_local'] = [
       '#type' => 'checkbox',
       '#title' => $this->t('Allow local accounts to login (for managed roles above).'),
