@@ -14,6 +14,7 @@ Submit bug reports and feature suggestions, or track changes in the [issue queue
 - Recommended modules
 - Installation
 - Configuration
+- Overriding Configuration
 - Drush Commands
 - Maintainers
 
@@ -41,6 +42,22 @@ Install as you would normally install a contributed Drupal module. For further i
 1. To enable all User Access Hub functionality, the final step is to check the 'Enable all of the User Access Hub functionality.' checkbox on Configuration > User Access Hub > Settings.
 
 The Drupal core roles of 'Anonymous' is not available on the Configuration > User Access Hub > Roles form. Anonymous users do not need to login. User Access Hub is meant to be used with defined site roles, however selecting the 'Default' role for a user in the hub will assign the Default role defined by the site to the site user when they login through the User Access Hub. 
+
+## Overriding Configuration
+
+In many cases, the configuration that exists in the database will need to be overridden. The case of different config values for different environments springs to mind. This can be accomplished by overriding the configuration in a settings.php file:
+
+```php
+$conf['useraccesshub_api_key'] = 'string';
+$conf['useraccesshub_allow_local'] = FALSE;
+$conf['useraccesshub_enabled'] = FALSE;
+$conf['useraccesshub_handshake_enabled'] = TRUE;
+$conf['useraccesshub_public_key'] = 'string';
+$conf['useraccesshub_roles'] = ['role1', 'role2'];
+$conf['useraccesshub_site_id'] = 1;
+$conf['useraccesshub_redirect'] = '/redirect/path';
+$conf['useraccesshub_default_role'] = 'role2';
+```
 
 ## Drush Commands
 
