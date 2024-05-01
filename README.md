@@ -59,6 +59,7 @@ $config['useraccesshub.settings']['roles'] = ['role1', 'role2'];
 $config['useraccesshub.settings']['site_id'] = 1;
 $config['useraccesshub.settings']['redirect'] = '/redirect/path';
 $config['useraccesshub.settings']['default_role'] = 'role2';
+```
 
 ## Drush Commands
 
