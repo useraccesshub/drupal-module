@@ -1,5 +1,9 @@
 # Changelog
 
+## User Access Hub 7.x-1.6, 2024-XX-XX
+
+- Added documentation for overriding configuration.
+
 ## User Access Hub 7.x-1.5, 2024-04-18
 
 - Added two drush commands to enable and disable the handshake endpoint.
