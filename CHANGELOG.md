@@ -1,5 +1,10 @@
 # Changelog
 
+## User Access Hub 1.0.11, 2024-XX-XX
+
+
+- Added documentation for overriding configuration.
+
 ## User Access Hub 1.0.10, 2024-04-18
 
 - Added phpstan and config file, fixed some phpcs issues.

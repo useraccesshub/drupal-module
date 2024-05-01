@@ -14,6 +14,7 @@ Submit bug reports and feature suggestions, or track changes in the [issue queue
 - Recommended modules
 - Installation
 - Configuration
+- Overridng Configuration
 - Drush Commands
 - Maintainers
 - Development
@@ -43,9 +44,25 @@ Install as you would normally install a contributed Drupal module. For further i
 
 The Drupal core roles of 'Anonymous' and 'Authenticated' are not available on the Configuration > User Access Hub > Roles form. Anonymous users do not need to login and all users that are created will also get the 'Authenticated' role. User Access Hub is meant to be used with defined site roles, however selecting the 'Default' role for a user in the hub will assign the default role to the site user when they login through the User Access Hub. 
 
+
+## Overridng Configuration
+
+In many cases, the configuration that exists as config entities will need to be overridden. The case of different config values for different environments springs to mind. This can be accomplished with the [Config_split](https://www.drupal.org/project/config_split) module or by overriding the configuration in a settings.php file:
+
+```php
+$config['useraccesshub.settings']['api_key'] = 'string';
+$config['useraccesshub.settings']['allow_local'] = FALSE;
+$config['useraccesshub.settings']['enabled'] = FALSE;
+$config['useraccesshub.settings']['handshake_enabled'] = TRUE;
+$config['useraccesshub.settings']['public_key'] = 'string';
+$config['useraccesshub.settings']['roles'] = ['role1', 'role2'];
+$config['useraccesshub.settings']['site_id'] = 1;
+$config['useraccesshub.settings']['redirect'] = '/redirect/path';
+$config['useraccesshub.settings']['default_role'] = 'role2';
+
 ## Drush Commands
 
-There are two drush commands that allow for enabling and disabling the handshake endpoint, for situations where a site needs to be re-connected.
+There are two drush commands that allow for enabling and disabling the handshake endpoint, for situations where a site needs to be re-connected. This can also be accomplished by overriding the configuration (see above).
 
 Enable the handshake endpoint:
 
