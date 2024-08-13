@@ -1,18 +1,27 @@
 <?php
 
 /**
- * Implementation of hook_drush_help().
+ * @file
+ * Drush hooks for the User Access Hub module.
+ */
+
+/**
+ * Implements hook_drush_help().
  */
 function useraccesshub_drush_help($section) {
-  switch ($section)  {
+  switch ($section) {
     case 'meta:useraccesshub:title':
       return dt('User Access Hub commands');
+
     case 'meta:useraccesshub:summary':
       return dt('Interact with the User Access Hub module.');
+
     case 'drush:useraccesshub:handshake_disable':
       return dt('Disable the handshake endpoint.');
+
     case 'drush:useraccesshub:handshake_enable':
       return dt('Enable the handshake endpoint.');
+
   }
 }
 
@@ -24,17 +33,17 @@ function useraccesshub_drush_command() {
     'callback' => 'drush_useraccesshub_handshake_disable',
     'description' => 'Disable the handshake endpoint.',
     'aliases' => array('uah:hd'),
-     'examples' => array(
-       'drush uah:hd' => 'Disable the handshake endpoint.',
-     ),
+    'examples' => array(
+      'drush uah:hd' => 'Disable the handshake endpoint.',
+    ),
   );
   $commands['useraccesshub:handshake_enable'] = array(
     'callback' => 'drush_useraccesshub_handshake_enable',
     'description' => 'Enable the handshake endpoint.',
     'aliases' => array('uah:hen'),
-     'examples' => array(
-       'drush uah:hd' => 'Enable the handshake endpoint.',
-     ),
+    'examples' => array(
+      'drush uah:hd' => 'Enable the handshake endpoint.',
+    ),
   );
 
   return $commands;
@@ -42,6 +51,7 @@ function useraccesshub_drush_command() {
 
 /**
  * Disable the handshake endpoint.
+ *
  * drush_[COMMAND_NAME]().
  */
 function drush_useraccesshub_handshake_disable() {
@@ -51,6 +61,7 @@ function drush_useraccesshub_handshake_disable() {
 
 /**
  * Enable the handshake endpoint.
+ *
  * drush_[COMMAND_NAME]().
  */
 function drush_useraccesshub_handshake_enable() {

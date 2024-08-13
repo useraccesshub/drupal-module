@@ -27,6 +27,7 @@ function useraccesshub_menu() {
   $items['spoke/api/handshake'] = array(
     'title' => 'User Access Hub Handshake Endpoint',
     'page callback' => 'useraccesshub_endpoint_handshake',
+    // Access is handled by API key.
     'access callback' => TRUE,
     'delivery callback' => 'useraccesshub_deliver_json_page',
     'file' => 'useraccesshub.endpoint.inc',
@@ -35,6 +36,7 @@ function useraccesshub_menu() {
   $items['spoke/api/packages'] = array(
     'title' => 'User Access Hub Packages Endpoint',
     'page callback' => 'useraccesshub_endpoint_packages',
+    // Access is handled by private key.
     'access callback' => TRUE,
     'delivery callback' => 'useraccesshub_deliver_json_page',
     'file' => 'useraccesshub.endpoint.inc',
@@ -43,6 +45,7 @@ function useraccesshub_menu() {
   $items['spoke/api/roles'] = array(
     'title' => 'User Access Hub Roles Endpoint',
     'page callback' => 'useraccesshub_endpoint_roles',
+    // Access is handled by private key.
     'access callback' => TRUE,
     'delivery callback' => 'useraccesshub_deliver_json_page',
     'file' => 'useraccesshub.endpoint.inc',
@@ -52,6 +55,7 @@ function useraccesshub_menu() {
     'title' => 'User Access Hub SSO Endpoint',
     'page callback' => 'useraccesshub_endpoint_sso',
     'delivery callback' => 'useraccesshub_deliver_json_page',
+    // Access is handled by private key.
     'access callback' => TRUE,
     'file' => 'useraccesshub.endpoint.inc',
     'type' => MENU_CALLBACK,
@@ -62,7 +66,7 @@ function useraccesshub_menu() {
     'title' => 'User Access Hub',
     'description' => 'Manage configuration for the User Access Hub module.',
     'position' => 'right',
-    'weight' => -15, 
+    'weight' => -15,
     'page callback' => 'system_admin_menu_block_page',
     'access arguments' => array('administer user access hub'),
     'file' => 'system.admin.inc',
@@ -155,27 +159,27 @@ function useraccesshub_form_alter(array &$form, $form_state, $form_id) {
 
         // User Login Form.
         case 'user_login':
-          $form['useraccesshub_wrapper'] = [
+          $form['useraccesshub_wrapper'] = array(
             '#type' => 'fieldset',
             '#title' => t('User Access Hub'),
             '#weight' => 100,
-          ];
-          $form['useraccesshub_wrapper']['sso'] = [
+          );
+          $form['useraccesshub_wrapper']['sso'] = array(
             '#markup' => l(t('Login with User Access Hub'), 'https://www.useraccesshub.com/user/login'),
-          ];
+          );
           $form['#validate'][] = '_useraccesshub_validate_login';
           break;
 
         // Password Retrieval Form.
         case 'user_pass':
-          $form['useraccesshub_wrapper'] = [
+          $form['useraccesshub_wrapper'] = array(
             '#type' => 'fieldset',
             '#title' => t('User Access Hub'),
             '#weight' => 100,
-          ];
-          $form['useraccesshub_wrapper']['sso'] = [
+          );
+          $form['useraccesshub_wrapper']['sso'] = array(
             '#markup' => l(t('Reset password with User Access Hub'), 'https://www.useraccesshub.com/user/password'),
-          ];
+          );
           $form['#validate'][] = '_useraccesshub_validate_password';
           break;
 

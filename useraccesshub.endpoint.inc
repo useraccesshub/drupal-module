@@ -15,7 +15,7 @@ function useraccesshub_endpoint_handshake() {
     return _useraccesshub_error_response_handshake();
   }
 
-  if (!_useraccesshub_validate_method(['POST'])) {
+  if (!_useraccesshub_validate_method(array('POST'))) {
     return _useraccesshub_error_response_method();
   }
 
@@ -34,9 +34,9 @@ function useraccesshub_endpoint_handshake() {
   variable_set('useraccesshub_site_id', $body->site_id);
   variable_set('useraccesshub_handshake_enabled', FALSE);
 
-  $output = [
+  $output = array(
     'roles' => user_roles(TRUE),
-  ];
+  );
 
   return json_encode($output);
 }
@@ -45,7 +45,7 @@ function useraccesshub_endpoint_handshake() {
  * Handle packages.
  */
 function useraccesshub_endpoint_packages() {
-  if (!_useraccesshub_validate_method(['POST'])) {
+  if (!_useraccesshub_validate_method(array('POST'))) {
     return _useraccesshub_error_response_method();
   }
 
@@ -68,7 +68,7 @@ function useraccesshub_endpoint_packages() {
     return _useraccesshub_error_response_times();
   }
 
-  $output = [];
+  $output = array();
 
   // Extract core, module and theme data.
   module_load_include('inc', 'update', 'update.compare');
@@ -76,17 +76,17 @@ function useraccesshub_endpoint_packages() {
   $theme_data = system_rebuild_theme_data();
 
   // Aggregate package data.
-  $package_data = [];
+  $package_data = array();
   _update_process_info_list($package_data, $module_data, 'module', TRUE);
   _update_process_info_list($package_data, $theme_data, 'theme', TRUE);
 
   // Filter down into packages.
   foreach ($package_data as $package_id => $package) {
-    $output[] = [
+    $output[] = array(
       'name' => $package_id,
       'type' => $package['project_type'],
       'version' => $package['info']['version'],
-    ];
+    );
   }
 
   return json_encode($output);
@@ -96,7 +96,7 @@ function useraccesshub_endpoint_packages() {
  * Handle roles.
  */
 function useraccesshub_endpoint_roles() {
-  if (!_useraccesshub_validate_method(['POST'])) {
+  if (!_useraccesshub_validate_method(array('POST'))) {
     return _useraccesshub_error_response_method();
   }
 
@@ -119,9 +119,9 @@ function useraccesshub_endpoint_roles() {
     return _useraccesshub_error_response_times();
   }
 
-  $output = [
+  $output = array(
     'roles' => user_roles(TRUE),
-  ];
+  );
 
   return json_encode($output);
 }
@@ -136,7 +136,7 @@ function useraccesshub_endpoint_sso() {
     return _useraccesshub_error_response_login();
   }
 
-  if (!_useraccesshub_validate_method(['GET', 'POST'])) {
+  if (!_useraccesshub_validate_method(array('GET', 'POST'))) {
     return _useraccesshub_error_response_method();
   }
 
@@ -406,7 +406,7 @@ function _useraccesshub_validate_api_key() {
  *   The array of errors.
  */
 function _useraccesshub_validate_body($body, $properties) {
-  $errors = [];
+  $errors = array();
 
   if (empty($body)) {
     $errors[] = 'Body is missing and is required.';

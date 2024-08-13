@@ -9,11 +9,12 @@
  * Implements hook_requirements().
  */
 function useraccesshub_requirements($phase) {
-  $requirements = [];
+  $requirements = array();
+  $t = get_t();
 
   $severity = \REQUIREMENT_OK;
-  $value = t('Installed');
-  $description = t('OpenSSL is required to securely communicate between User Access Hub and this site.');
+  $value = $t('Installed');
+  $description = $t('OpenSSL is required to securely communicate between User Access Hub and this site.');
   switch ($phase) {
     case 'install':
     case 'runtime':
@@ -21,7 +22,7 @@ function useraccesshub_requirements($phase) {
         $severity = \REQUIREMENT_ERROR;
         $value = '';
         $support_url = 'https://www.php.net/manual/openssl.installation.php';
-        $description = t(
+        $description = $t(
           'The openssl_verify() PHP function is required by the User Access Hub module. Make sure PHP is compiled with openssl support - !install_link.',
           array(
             '!install_link' => l($support_url, $support_url),
@@ -31,12 +32,12 @@ function useraccesshub_requirements($phase) {
       break;
   }
 
-  $requirements['useraccesshub_openssl'] = [
-    'title' => t('OpenSSL support'),
+  $requirements['useraccesshub_openssl'] = array(
+    'title' => $t('OpenSSL support'),
     'description' => $description,
     'severity' => $severity,
     'value' => $value,
-  ];
+  );
 
   return $requirements;
 }
