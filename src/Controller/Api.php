@@ -5,7 +5,7 @@ namespace Drupal\useraccesshub\Controller;
 use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Extension\ModuleExtensionList;
-use Drupal\Core\Extension\ThemeHandlerInterface;
+use Drupal\Core\Extension\ThemeExtensionList;
 use Drupal\Core\Routing\TrustedRedirectResponse;
 use Drupal\Core\Utility\ProjectInfo;
 use Drupal\useraccesshub\Utility\ApiKey;
@@ -36,9 +36,9 @@ class Api extends ControllerBase {
   /**
    * Theme handler.
    *
-   * @var \Drupal\Core\Extension\ThemeHandlerInterface
+   * @var \Drupal\Core\Extension\ThemeExtensionList
    */
-  protected ThemeHandlerInterface $themeHandler;
+  protected ThemeHandlerInterface $themeExtensionList;
 
   /**
    * Time manager.
@@ -56,7 +56,7 @@ class Api extends ControllerBase {
     $instance->requestStack = $container->get('request_stack');
     $instance->timeManager = $container->get('datetime.time');
     $instance->moduleExtensionList = $container->get('extension.list.module');
-    $instance->themeHandler = $container->get('theme_handler');
+    $instance->themeExtensionList = $container->get('extension.list.theme');
 
     return $instance;
   }
@@ -274,7 +274,7 @@ class Api extends ControllerBase {
 
     // Extract core, module and theme data.
     $module_data = $this->moduleExtensionList->reset()->getList();
-    $theme_data = $this->themeHandler->rebuildThemeData();
+    $theme_data = $this->themeExtensionList->reset()->getList();
 
     // Aggregate package data.
     $package_data = [];
