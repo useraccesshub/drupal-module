@@ -14,7 +14,7 @@ Submit bug reports and feature suggestions, or track changes in the [issue queue
 - Recommended modules
 - Installation
 - Configuration
-- Overridng Configuration
+- Overriding Configuration
 - Drush Commands
 - Maintainers
 - Development
@@ -28,7 +28,7 @@ Submit bug reports and feature suggestions, or track changes in the [issue queue
 ## Recommended modules
 
 - [Markdown filter](https://www.drupal.org/project/markdown): When enabled, display of the project's README.md help will be rendered with markdown.
-- [Config override warn](https://www.drupal.org/project/config_override_warn): When enabled, allows notification of overriden config values (in one of the settings.php files) in non-production environments.
+- [Config override warn](https://www.drupal.org/project/config_override_warn): When enabled, allows notification of overridden config values (in one of the settings.php files) in non-production environments.
 
 ## Installation
 
@@ -45,7 +45,7 @@ Install as you would normally install a contributed Drupal module. For further i
 The Drupal core roles of 'Anonymous' and 'Authenticated' are not available on the Configuration > User Access Hub > Roles form. Anonymous users do not need to login and all users that are created will also get the 'Authenticated' role. User Access Hub is meant to be used with defined site roles, however selecting the 'Default' role for a user in the hub will assign the default role to the site user when they login through the User Access Hub. 
 
 
-## Overridng Configuration
+## Overriding Configuration
 
 In many cases, the configuration that exists as config entities will need to be overridden. The case of different config values for different environments springs to mind. This can be accomplished with the [Config_split](https://www.drupal.org/project/config_split) module or by overriding the configuration in a settings.php file:
 

@@ -32,7 +32,7 @@ class Settings extends ConfigFormBase {
     $form['redirect'] = [
       '#type' => 'textfield',
       '#title' => $this->t('Redirect URL/Path'),
-      '#description' => $this->t('Where to redirect the user after a login, including a preceeding /. For example: /user.'),
+      '#description' => $this->t('Where to redirect the user after a login, including a preceding /. For example: /user.'),
       '#default_value' => $config->get('redirect'),
     ];
 
