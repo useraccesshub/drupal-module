@@ -51,8 +51,6 @@ function useraccesshub_drush_command() {
 
 /**
  * Disable the handshake endpoint.
- *
- * drush_[COMMAND_NAME]().
  */
 function drush_useraccesshub_handshake_disable() {
   variable_set('useraccesshub_handshake_enabled', FALSE);
@@ -61,8 +59,6 @@ function drush_useraccesshub_handshake_disable() {
 
 /**
  * Enable the handshake endpoint.
- *
- * drush_[COMMAND_NAME]().
  */
 function drush_useraccesshub_handshake_enable() {
   variable_set('useraccesshub_handshake_enabled', TRUE);
