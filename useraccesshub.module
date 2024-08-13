@@ -76,7 +76,7 @@ function useraccesshub_menu() {
     'title' => 'Settings',
     'description' => 'Manage settings for the User Access Hub module.',
     'page callback' => 'drupal_get_form',
-    'page arguments' => array('useracceshub_settings_form'),
+    'page arguments' => array('useraccesshub_settings_form'),
     'access arguments' => array('administer user access hub'),
     'file' => 'useraccesshub.admin.inc',
     'type' => MENU_NORMAL_ITEM | MENU_LOCAL_TASK,
@@ -85,7 +85,7 @@ function useraccesshub_menu() {
     'title' => 'Authentication',
     'description' => 'Review authentication settings for the User Access Hub module.',
     'page callback' => 'drupal_get_form',
-    'page arguments' => array('useracceshub_authentication_form'),
+    'page arguments' => array('useraccesshub_authentication_form'),
     'access arguments' => array('administer user access hub'),
     'file' => 'useraccesshub.admin.inc',
     'type' => MENU_NORMAL_ITEM | MENU_LOCAL_TASK,
@@ -102,7 +102,7 @@ function useraccesshub_menu() {
     'title' => 'Roles',
     'description' => 'Manage roles for the User Access Hub module.',
     'page callback' => 'drupal_get_form',
-    'page arguments' => array('useracceshub_roles_form'),
+    'page arguments' => array('useraccesshub_roles_form'),
     'access arguments' => array('administer user access hub'),
     'file' => 'useraccesshub.admin.inc',
     'type' => MENU_NORMAL_ITEM | MENU_LOCAL_TASK,
@@ -203,7 +203,7 @@ function useraccesshub_form_alter(array &$form, $form_state, $form_id) {
 }
 
 /**
- * Delivery callback for JSON endoint's.
+ * Delivery callback for JSON endpoints.
  *
  * @param string $page_callback_result
  *   The json encoded string to deliver.

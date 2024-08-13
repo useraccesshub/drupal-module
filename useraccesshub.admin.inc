@@ -16,7 +16,7 @@
  * @return array
  *   Renderable form array.
  */
-function useracceshub_settings_form(array $form, array &$form_state) {
+function useraccesshub_settings_form(array $form, array &$form_state) {
   $form = array();
 
   $form['useraccesshub_enabled'] = array(
@@ -45,7 +45,7 @@ function useracceshub_settings_form(array $form, array &$form_state) {
  * @return array
  *   Renderable form array.
  */
-function useracceshub_authentication_form(array $form, array &$form_state) {
+function useraccesshub_authentication_form(array $form, array &$form_state) {
   $form = array();
 
   $form['description'] = array(
@@ -99,7 +99,7 @@ function useracceshub_authentication_form(array $form, array &$form_state) {
  * @return array
  *   Renderable form array.
  */
-function useracceshub_roles_form(array $form, array &$form_state) {
+function useraccesshub_roles_form(array $form, array &$form_state) {
   $form = array();
 
   $roles = user_roles(TRUE);
