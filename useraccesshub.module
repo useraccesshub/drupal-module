@@ -199,7 +199,7 @@ function useraccesshub_form_alter(array &$form, $form_state, $form_id) {
 }
 
 /**
- * Delivery callback for JSON endoints.
+ * Delivery callback for JSON endoint's.
  *
  * @param string $page_callback_result
  *   The json encoded string to deliver.

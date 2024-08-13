@@ -27,7 +27,7 @@ Submit bug reports and feature suggestions, or track changes in the [issue queue
 ## Recommended modules
 
 - [Markdown filter](https://www.drupal.org/project/markdown): When enabled, display of the project's README.md help will be rendered with markdown.
-- [Config override warn](https://www.drupal.org/project/config_override_warn): When enabled, allows notification of overriden config values (in one of the settings.php files) in non-production environments.
+- [Config override warn](https://www.drupal.org/project/config_override_warn): When enabled, allows notification of overridden config values (in one of the settings.php files) in non-production environments.
 
 ## Installation
 

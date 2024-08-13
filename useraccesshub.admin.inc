@@ -27,7 +27,7 @@ function useracceshub_settings_form(array $form, array &$form_state) {
   $form['useraccesshub_redirect'] = array(
     '#type' => 'textfield',
     '#title' => t('Redirect URL/Path'),
-    '#description' => t('Where to redirect the user after a login, including a preceeding /. For example: /user.'),
+    '#description' => t('Where to redirect the user after a login, including a preceding /. For example: /user.'),
     '#default_value' => variable_get('useraccesshub_redirect', '/user'),
   );
 
