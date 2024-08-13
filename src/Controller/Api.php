@@ -38,7 +38,7 @@ class Api extends ControllerBase {
    *
    * @var \Drupal\Core\Extension\ThemeExtensionList
    */
-  protected ThemeHandlerInterface $themeExtensionList;
+  protected ThemeExtensionList $themeExtensionList;
 
   /**
    * Time manager.
