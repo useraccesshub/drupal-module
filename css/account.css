@@ -1,0 +1,20 @@
+/**
+ * A linked account's form.
+ */
+.useraccesshub-tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: #e8f5ee;
+  color: #1b6e43;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.useraccesshub-facts th {
+  width: 14rem;
+  text-align: start;
+}
+.useraccesshub-facts code {
+  overflow-wrap: anywhere;
+}

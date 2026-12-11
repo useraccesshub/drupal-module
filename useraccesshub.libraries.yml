@@ -7,3 +7,13 @@ admin:
   dependencies:
     - core/drupal
     - core/once
+
+login:
+  css:
+    component:
+      css/login.css: {}
+
+account:
+  css:
+    component:
+      css/account.css: {}

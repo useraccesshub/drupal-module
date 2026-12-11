@@ -21,7 +21,7 @@ services:
   Drupal\useraccesshub\Connect\Connector: '@useraccesshub.connector'
   useraccesshub.origins:
     class: Drupal\useraccesshub\Origins
-    arguments: ['@state']
+    arguments: ['@state', '@cache_tags.invalidator']
   Drupal\useraccesshub\Origins: '@useraccesshub.origins'
   useraccesshub.checks:
     class: Drupal\useraccesshub\Checks
@@ -50,3 +50,6 @@ services:
   useraccesshub.packages:
     class: Drupal\useraccesshub\Packages
     arguments: ['@module_handler', '@extension.list.module', '@theme_handler', '@extension.list.theme']
+  useraccesshub.user_forms:
+    class: Drupal\useraccesshub\UserForms
+    arguments: ['@useraccesshub.connection', '@useraccesshub.origins', '@useraccesshub.accounts', '@useraccesshub.managed_roles', '@request_stack', '@current_route_match', '@redirect.destination', '@date.formatter', '@string_translation']

@@ -7,12 +7,14 @@
 
 declare(strict_types=1);
 
+use Drupal\Core\Entity\EntityFormInterface;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Routing\RouteMatchInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\useraccesshub\SignIn;
 use Drupal\user\RoleInterface;
 use Drupal\user\UserInterface;
+use Drupal\views\ViewExecutable;
 
 /**
  * Implements hook_help().
@@ -62,10 +64,23 @@ function useraccesshub_user_delete(UserInterface $account): void {
  *
  * Accounts linked to the hub don't log in with a password.
  *
- * @phpstan-param array<string, mixed> $form
+ * @phpstan-param array<mixed> $form
  */
 function useraccesshub_form_user_login_form_alter(array &$form, FormStateInterface $form_state): void {
   array_unshift($form['#validate'], 'useraccesshub_user_login_validate');
+  \Drupal::service('useraccesshub.user_forms')->loginForm($form);
+}
+
+/**
+ * Implements hook_form_BASE_FORM_ID_alter() for user_form.
+ *
+ * @phpstan-param array<mixed> $form
+ */
+function useraccesshub_form_user_form_alter(array &$form, FormStateInterface $form_state): void {
+  $object = $form_state->getFormObject();
+  if ($object instanceof EntityFormInterface && $object->getEntity() instanceof UserInterface) {
+    \Drupal::service('useraccesshub.user_forms')->accountForm($form, $object->getEntity());
+  }
 }
 
 /**
@@ -133,4 +148,48 @@ function useraccesshub_user_login(UserInterface $account): void {
   \Drupal::logger('useraccesshub')->warning('Break-glass login: @name, which logs in through User Access Hub, used a one-time login link. The session ends after an hour.', [
     '@name' => $account->getAccountName(),
   ]);
+}
+
+/**
+ * Implements hook_views_data_alter().
+ *
+ * @phpstan-param array<string, mixed> $data
+ */
+function useraccesshub_views_data_alter(array &$data): void {
+  $data['users_field_data']['useraccesshub_status'] = [
+    'title' => new TranslatableMarkup('User Access Hub'),
+    'help' => new TranslatableMarkup('Whether the account is linked to User Access Hub, or blocked by it.'),
+    'real field' => 'uid',
+    'filter' => ['id' => 'useraccesshub_status'],
+  ];
+}
+
+/**
+ * Implements hook_views_pre_view().
+ *
+ * Adds the User Access Hub filter to the People list at runtime, so a
+ * site's customised view isn't altered.
+ *
+ * @phpstan-param array<int, mixed> $args
+ */
+function useraccesshub_views_pre_view(ViewExecutable $view, string $display_id, array &$args): void {
+  if ($view->id() !== 'user_admin_people' || $display_id !== 'page_1') {
+    return;
+  }
+  if (isset($view->getHandlers('filter', $display_id)['useraccesshub_status'])) {
+    return;
+  }
+  $view->addHandler($display_id, 'filter', 'users_field_data', 'useraccesshub_status', [
+    'exposed' => TRUE,
+    'expose' => [
+      'operator_id' => 'useraccesshub_op',
+      'label' => (string) new TranslatableMarkup('User Access Hub'),
+      'identifier' => 'useraccesshub',
+      'multiple' => FALSE,
+      'remember' => FALSE,
+      'remember_roles' => ['authenticated' => 'authenticated'],
+      'reduce' => FALSE,
+    ],
+    'group' => 1,
+  ], 'useraccesshub_status');
 }

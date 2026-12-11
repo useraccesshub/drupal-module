@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\useraccesshub;
 
+use Drupal\Core\Cache\CacheTagsInvalidatorInterface;
 use Drupal\Core\State\StateInterface;
 
 /**
@@ -29,7 +30,15 @@ final class Origins {
    */
   public const MAX = 50;
 
-  public function __construct(private readonly StateInterface $state) {}
+  /**
+   * The cache tag of anything that depends on the registered origins.
+   */
+  public const CACHE_TAG = 'useraccesshub_origins';
+
+  public function __construct(
+    private readonly StateInterface $state,
+    private readonly ?CacheTagsInvalidatorInterface $invalidator = NULL,
+  ) {}
 
   /**
    * Whether the hub has registered this origin as one of the site's.
@@ -51,6 +60,7 @@ final class Origins {
     }
     $origins[] = $origin;
     $this->state->set(self::STATE, array_slice($origins, -self::MAX));
+    $this->invalidator?->invalidateTags([self::CACHE_TAG]);
   }
 
   /**
@@ -58,6 +68,7 @@ final class Origins {
    */
   public function clear(): void {
     $this->state->delete(self::STATE);
+    $this->invalidator?->invalidateTags([self::CACHE_TAG]);
   }
 
   /**

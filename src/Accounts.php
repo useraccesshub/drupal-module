@@ -149,6 +149,17 @@ final class Accounts {
   }
 
   /**
+   * An account's link, for the account form: hub ID, when linked, blocked.
+   *
+   * @return array{sub: string, linked: int, blocked: bool}|null
+   *   NULL when the account isn't linked.
+   */
+  public function details(int $uid): ?array {
+    $link = $this->link($uid);
+    return $link === NULL ? NULL : ['sub' => $link['sub'], 'linked' => $link['linked'], 'blocked' => $link['blocked']];
+  }
+
+  /**
    * Whether the hub blocked an account.
    */
   public function isBlockedByHub(int $uid): bool {
@@ -165,11 +176,11 @@ final class Accounts {
   /**
    * The link row for an account.
    *
-   * @return array{uid: int, sub: string, version: int, blocked: bool}|null
+   * @return array{uid: int, sub: string, version: int, blocked: bool, linked: int}|null
    *   The link.
    */
   private function link(int $uid): ?array {
-    $row = $this->database->select(self::TABLE, 'a')->fields('a', ['uid', 'sub', 'version', 'blocked'])
+    $row = $this->database->select(self::TABLE, 'a')->fields('a', ['uid', 'sub', 'version', 'blocked', 'linked'])
       ->condition('uid', $uid)->execute()?->fetchAssoc();
     if (!is_array($row)) {
       return NULL;
@@ -179,6 +190,7 @@ final class Accounts {
       'sub' => (string) $row['sub'],
       'version' => (int) $row['version'],
       'blocked' => (bool) $row['blocked'],
+      'linked' => (int) $row['linked'],
     ];
   }
 
