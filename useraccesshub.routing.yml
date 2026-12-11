@@ -16,3 +16,11 @@ useraccesshub.connect_callback:
     _permission: 'administer user access hub'
   options:
     no_cache: TRUE
+
+useraccesshub.roles:
+  path: /admin/config/people/useraccesshub/roles
+  defaults:
+    _form: '\Drupal\useraccesshub\Form\RolesForm'
+    _title: 'User Access Hub'
+  requirements:
+    _permission: 'administer user access hub'

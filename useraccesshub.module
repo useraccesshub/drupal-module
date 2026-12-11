@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 use Drupal\Core\Routing\RouteMatchInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\user\RoleInterface;
 
 /**
  * Implements hook_help().
@@ -31,4 +32,17 @@ function useraccesshub_help(string $route_name, RouteMatchInterface $route_match
  */
 function useraccesshub_cron(): void {
   \Drupal::service('useraccesshub.checks')->cron();
+}
+
+/**
+ * Implements hook_ENTITY_TYPE_delete() for user_role.
+ *
+ * A deleted role leaves the managed list.
+ */
+function useraccesshub_user_role_delete(RoleInterface $role): void {
+  $config = \Drupal::configFactory()->getEditable('useraccesshub.settings');
+  $roles = $config->get('roles');
+  if (is_array($roles) && in_array($role->id(), $roles, TRUE)) {
+    $config->set('roles', array_values(array_diff($roles, [$role->id()])))->save();
+  }
 }

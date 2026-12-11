@@ -2,3 +2,8 @@ useraccesshub.settings:
   title: Connection
   route_name: useraccesshub.settings
   base_route: useraccesshub.settings
+useraccesshub.roles:
+  title: 'Managed roles'
+  route_name: useraccesshub.roles
+  base_route: useraccesshub.settings
+  weight: 10

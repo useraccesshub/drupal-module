@@ -338,7 +338,6 @@ final class ConnectorTest extends KernelTestBase {
     return new Connector(
       $connection ?? new Connection($this->container->get('config.factory')),
       $this->container->get('config.factory'),
-      $this->container->get('entity_type.manager'),
       $this->container->get('keyvalue.expirable'),
       $this->container->get('state'),
       new Client(['handler' => $stack]),
@@ -346,6 +345,7 @@ final class ConnectorTest extends KernelTestBase {
       $this->clock,
       new NullLogger(),
       $this->container->get('useraccesshub.origins'),
+      $this->container->get('useraccesshub.managed_roles'),
     );
   }
 

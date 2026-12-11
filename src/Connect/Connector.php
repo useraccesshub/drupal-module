@@ -6,7 +6,6 @@ namespace Drupal\useraccesshub\Connect;
 
 use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
-use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ModuleExtensionList;
 use Drupal\Core\KeyValueStore\KeyValueExpirableFactoryInterface;
 use Drupal\Core\Session\AccountInterface;
@@ -14,6 +13,7 @@ use Drupal\Core\State\StateInterface;
 use Drupal\Core\Url;
 use Drupal\useraccesshub\Connection;
 use Drupal\useraccesshub\Jwt\Base64Url;
+use Drupal\useraccesshub\ManagedRoles;
 use Drupal\useraccesshub\Origins;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
@@ -57,7 +57,6 @@ final class Connector {
   public function __construct(
     private readonly Connection $connection,
     private readonly ConfigFactoryInterface $configFactory,
-    private readonly EntityTypeManagerInterface $entityTypeManager,
     private readonly KeyValueExpirableFactoryInterface $keyValue,
     private readonly StateInterface $state,
     private readonly ClientInterface $httpClient,
@@ -65,6 +64,7 @@ final class Connector {
     private readonly TimeInterface $time,
     private readonly LoggerInterface $logger,
     private readonly Origins $origins,
+    private readonly ManagedRoles $managedRoles,
   ) {}
 
   /**
@@ -208,6 +208,8 @@ final class Connector {
       ->set('keys_url', $result['keys_url'])
       ->save();
     $this->origins->add($started['origin']);
+    // The exchange sent the managed roles: the hub has read them.
+    $this->managedRoles->recordRead();
     $this->state->delete(self::STATE_PENDING);
     $this->state->set(self::STATE_CONNECTED, [
       'environment' => $result['environment'],
@@ -220,24 +222,6 @@ final class Connector {
       '@site' => $result['site'],
     ]);
     return ['site' => $result['site'], 'hub_url' => $result['hub_url'], 'environment' => $environment];
-  }
-
-  /**
-   * The roles the hub may give, as the exchange and roles reports send them.
-   *
-   * @return list<array{machine_name: string, label: string, admin_level: bool}>
-   *   The managed roles that still exist.
-   */
-  public function managedRoles(): array {
-    $ids = $this->configFactory->get('useraccesshub.settings')->get('roles');
-    $roles = [];
-    foreach ($this->entityTypeManager->getStorage('user_role')->loadMultiple(is_array($ids) ? $ids : []) as $id => $role) {
-      if ($id === AccountInterface::ANONYMOUS_ROLE || $id === AccountInterface::AUTHENTICATED_ROLE) {
-        continue;
-      }
-      $roles[] = ['machine_name' => (string) $id, 'label' => (string) $role->label(), 'admin_level' => FALSE];
-    }
-    return $roles;
   }
 
   /**
@@ -266,7 +250,7 @@ final class Connector {
           'platform' => 'drupal',
           'platform_version' => \Drupal::VERSION,
           'spoke_version' => $this->moduleVersion(),
-          'roles' => $this->managedRoles(),
+          'roles' => $this->managedRoles->report(),
         ],
         'headers' => ['Accept' => 'application/json'],
         'timeout' => 15,

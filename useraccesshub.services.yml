@@ -17,7 +17,7 @@ services:
   Drupal\useraccesshub\Jwt\TokenVerifier: '@useraccesshub.token_verifier'
   useraccesshub.connector:
     class: Drupal\useraccesshub\Connect\Connector
-    arguments: ['@useraccesshub.connection', '@config.factory', '@entity_type.manager', '@keyvalue.expirable', '@state', '@http_client', '@extension.list.module', '@datetime.time', '@logger.channel.useraccesshub', '@useraccesshub.origins']
+    arguments: ['@useraccesshub.connection', '@config.factory', '@keyvalue.expirable', '@state', '@http_client', '@extension.list.module', '@datetime.time', '@logger.channel.useraccesshub', '@useraccesshub.origins', '@useraccesshub.managed_roles']
   Drupal\useraccesshub\Connect\Connector: '@useraccesshub.connector'
   useraccesshub.origins:
     class: Drupal\useraccesshub\Origins
@@ -27,3 +27,7 @@ services:
     class: Drupal\useraccesshub\Checks
     arguments: ['@useraccesshub.connection', '@useraccesshub.key_set', '@useraccesshub.origins', '@state', '@datetime.time', '@date.formatter', '@string_translation']
   Drupal\useraccesshub\Checks: '@useraccesshub.checks'
+  useraccesshub.managed_roles:
+    class: Drupal\useraccesshub\ManagedRoles
+    arguments: ['@config.factory', '@entity_type.manager', '@state', '@datetime.time']
+  Drupal\useraccesshub\ManagedRoles: '@useraccesshub.managed_roles'
