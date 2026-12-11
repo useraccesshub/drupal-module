@@ -57,3 +57,8 @@ services:
     class: Drupal\useraccesshub\Disconnect
     arguments: ['@config.factory', '@useraccesshub.accounts', '@useraccesshub.origins', '@state', '@keyvalue.expirable', '@entity_type.manager', '@useraccesshub.sessions', '@current_user', '@request_stack', '@logger.channel.useraccesshub', '@?Drupal\user\AccountCancellation']
   Drupal\useraccesshub\Disconnect: '@useraccesshub.disconnect'
+  useraccesshub.settings_log:
+    class: Drupal\useraccesshub\EventSubscriber\SettingsLog
+    arguments: ['@logger.channel.useraccesshub']
+    tags:
+      - { name: event_subscriber }

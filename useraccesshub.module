@@ -102,6 +102,9 @@ function useraccesshub_user_login_validate(array &$form, FormStateInterface $for
   $found = $storage->loadByProperties(['name' => $name]) ?: $storage->loadByProperties(['mail' => $name]);
   $account = reset($found);
   if ($account instanceof UserInterface && \Drupal::service('useraccesshub.accounts')->sub((int) $account->id()) !== NULL) {
+    \Drupal::logger('useraccesshub')->notice('Refused a password login for @name, which logs in through User Access Hub.', [
+      '@name' => $account->getAccountName(),
+    ]);
     $form_state->setErrorByName('name', new TranslatableMarkup('This account logs in through User Access Hub. Use <em>Log in with User Access Hub</em> instead.'));
   }
 }

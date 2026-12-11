@@ -78,6 +78,10 @@ final class SignInController extends ControllerBase {
       'sso' => $this->time->getCurrentTime(),
       'sub' => $result['sub'],
     ]);
+    $this->getLogger('useraccesshub')->notice('Logged in @name (uid @uid) through User Access Hub.', [
+      '@name' => $result['account']->getAccountName(),
+      '@uid' => $result['account']->id(),
+    ]);
     $response = $this->local($result['return_to'], $request);
     $response->headers->setCookie($this->signIn->clearCookie());
     return $response;

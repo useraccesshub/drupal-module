@@ -73,6 +73,10 @@ final class Accounts {
       $this->setRoles($account, $roles);
       if (!$account->isActive() && $link['blocked']) {
         $account->activate();
+        $this->logger->notice('Unblocked @name (uid @uid): they were given access again in User Access Hub.', [
+          '@name' => $account->getAccountName(),
+          '@uid' => $account->id(),
+        ]);
       }
       $account->save();
       $this->record((int) $account->id(), $version, FALSE);
