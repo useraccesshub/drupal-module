@@ -1,2 +1,5 @@
+site_id: ''
+issuer: ''
+keys_url: ''
 roles: []
 redirect: /user

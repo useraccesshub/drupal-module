@@ -1,0 +1,6 @@
+services:
+  useraccesshub.connection:
+    class: Drupal\useraccesshub\Connection
+    factory: ['Drupal\useraccesshub\Connection', 'fromConstants']
+    arguments: ['@config.factory']
+  Drupal\useraccesshub\Connection: '@useraccesshub.connection'

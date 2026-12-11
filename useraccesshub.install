@@ -7,27 +7,37 @@
 
 declare(strict_types=1);
 
+use Drupal\Core\Hook\Attribute\LegacyRequirementsHook;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\useraccesshub\Hook\Requirements;
 use Drupal\user\Entity\Role;
 
 /**
  * Implements hook_requirements().
  *
+ * For Drupal 11.0 to 11.2; later cores use the Requirements hook class and
+ * UserAccessHubRequirements instead.
+ *
  * @phpstan-return array<string, array<string, mixed>>
  */
+#[LegacyRequirementsHook]
 function useraccesshub_requirements(string $phase): array {
   if ($phase !== 'install' && $phase !== 'runtime') {
     return [];
   }
-  $openssl = function_exists('openssl_verify');
-  return [
-    'useraccesshub_openssl' => [
-      'title' => new TranslatableMarkup('OpenSSL for User Access Hub'),
-      'value' => $openssl ? new TranslatableMarkup('Available') : new TranslatableMarkup('Missing'),
-      'description' => $openssl ? '' : new TranslatableMarkup("User Access Hub checks the hub's signatures with PHP's OpenSSL extension. Ask your host to enable it."),
-      'severity' => $openssl ? REQUIREMENT_OK : REQUIREMENT_ERROR,
-    ],
-  ];
+  // At install the module's classes may not be autoloadable yet.
+  if ($phase === 'install') {
+    $openssl = function_exists('openssl_verify');
+    return [
+      'useraccesshub_openssl' => [
+        'title' => new TranslatableMarkup('OpenSSL for User Access Hub'),
+        'value' => $openssl ? new TranslatableMarkup('Available') : new TranslatableMarkup('Missing'),
+        'description' => $openssl ? '' : new TranslatableMarkup("User Access Hub checks the hub's signatures with PHP's OpenSSL extension. Ask your host to enable it."),
+        'severity' => $openssl ? REQUIREMENT_OK : REQUIREMENT_ERROR,
+      ],
+    ];
+  }
+  return Requirements::check(TRUE);
 }
 
 /**
@@ -40,6 +50,9 @@ function useraccesshub_update_11301(): TranslatableMarkup {
   $config = \Drupal::configFactory()->getEditable('useraccesshub.settings');
   foreach (['api_key', 'allow_local', 'enabled', 'handshake_enabled', 'public_key', 'site_id', 'default_role'] as $key) {
     $config->clear($key);
+  }
+  foreach (['site_id', 'issuer', 'keys_url'] as $key) {
+    $config->set($key, '');
   }
   $roles = $config->get('roles');
   $config->set('roles', is_array($roles) ? array_values($roles) : []);

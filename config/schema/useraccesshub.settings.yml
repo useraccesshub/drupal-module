@@ -2,6 +2,15 @@ useraccesshub.settings:
   type: config_object
   label: "User Access Hub settings"
   mapping:
+    site_id:
+      type: string
+      label: "Site ID (uahs_…); empty until the site is connected"
+    issuer:
+      type: string
+      label: "The hub's issuer (its API's base URL), recorded at connect; empty means production"
+    keys_url:
+      type: string
+      label: "Where the hub publishes its public keys, returned at connect; empty means production"
     roles:
       type: sequence
       label: "Managed roles: the only roles the hub can give"
