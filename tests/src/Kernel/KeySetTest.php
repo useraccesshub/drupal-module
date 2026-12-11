@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\useraccesshub\Kernel;
 
 use Drupal\KernelTests\KernelTestBase;
-use Drupal\Tests\useraccesshub\FakeTime;
+use Drupal\Tests\useraccesshub\Traits\FakeTime;
 use Drupal\useraccesshub\Connection;
 use Drupal\useraccesshub\KeySet;
 use GuzzleHttp\Client;
@@ -140,13 +140,14 @@ final class KeySetTest extends KernelTestBase {
    * Only RS256 signing keys count; anything else isn't a key set.
    */
   public function testParse(): void {
-    $keys = KeySet::parse((string) json_encode(['keys' => [
+    $jwks = [
       ['kty' => 'RSA', 'kid' => 'ok', 'n' => 'AQAB', 'e' => 'AQAB'],
       ['kty' => 'RSA', 'kid' => 'enc', 'use' => 'enc', 'n' => 'AQAB', 'e' => 'AQAB'],
       ['kty' => 'EC', 'kid' => 'ec', 'crv' => 'P-256', 'x' => 'a', 'y' => 'b'],
       ['kty' => 'RSA', 'kid' => 'hs', 'alg' => 'HS256', 'n' => 'AQAB', 'e' => 'AQAB'],
       ['kty' => 'RSA', 'n' => 'AQAB', 'e' => 'AQAB'],
-    ]]));
+    ];
+    $keys = KeySet::parse((string) json_encode(['keys' => $jwks]));
     $this->assertSame(['ok'], array_keys($keys));
     $this->expectException(\UnexpectedValueException::class);
     KeySet::parse('{"nope": []}');

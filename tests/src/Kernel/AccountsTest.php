@@ -104,7 +104,8 @@ final class AccountsTest extends KernelTestBase {
   public function testConvert(): void {
     $values = ['uid' => 1, 'mail' => 'jo@example.com', 'pass' => 'known password'];
     $admin = $this->createUser([], 'admin', FALSE, $values);
-    $admin->addRole('local')->save();
+    $admin->addRole('local');
+    $admin->save();
     $hash = $admin->getPassword();
     $account = $this->accounts->signIn($this->claims(['roles' => ['editor']]));
     $this->assertSame('1', (string) $account->id());

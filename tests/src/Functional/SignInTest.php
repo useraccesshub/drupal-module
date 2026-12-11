@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\useraccesshub\Functional;
 
-use Drupal\Tests\useraccesshub\FakeHub;
+use Drupal\Core\Url;
+use Drupal\Tests\useraccesshub\Traits\FakeHub;
 use Drupal\useraccesshub\SignIn;
 use Drupal\user\OneTimeAuthentication;
 use Drupal\user\UserInterface;
@@ -163,8 +164,16 @@ final class SignInTest extends HubTestBase {
     if (class_exists(OneTimeAuthentication::class)) {
       return $this->container->get(OneTimeAuthentication::class)->generateOneTimeLoginUrl($account, [], TRUE)->toString();
     }
-    // @phpstan-ignore function.deprecated (Drupal 11.0 to 11.3.)
-    return user_pass_reset_url($account) . '/login';
+    // Stamped now: user_pass_reset_url() uses this process's request time,
+    // which is older than the hub login, and core refuses links from before
+    // the last login.
+    $timestamp = time();
+    return Url::fromRoute('user.reset.login', [
+      'uid' => $account->id(),
+      'timestamp' => $timestamp,
+      // @phpstan-ignore function.deprecated (Drupal 11.0 to 11.3.)
+      'hash' => user_pass_rehash($account, $timestamp),
+    ], ['absolute' => TRUE])->toString();
   }
 
   /**

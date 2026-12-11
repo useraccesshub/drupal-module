@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\useraccesshub\Kernel;
 
 use Drupal\KernelTests\KernelTestBase;
-use Drupal\Tests\useraccesshub\FakeTime;
+use Drupal\Tests\useraccesshub\Traits\FakeTime;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\useraccesshub\Connect\ConnectFailed;
 use Drupal\useraccesshub\Connect\Connector;

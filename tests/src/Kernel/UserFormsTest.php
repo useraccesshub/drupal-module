@@ -179,7 +179,7 @@ final class UserFormsTest extends KernelTestBase {
     $request = Request::create(self::ORIGIN . $uri);
     $request->attributes->set('_route', 'user.login');
     $request->attributes->set('_route_object', new Route('/user/login'));
-    $request->setSession($this->container->get('request_stack')->getSession());
+    $request->setSession($this->container->get('session'));
     $this->container->get('request_stack')->push($request);
     $this->container->get('current_route_match')->resetRouteMatch();
     $form = [];

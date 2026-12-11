@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Drupal\Tests\useraccesshub;
+namespace Drupal\Tests\useraccesshub\Traits;
 
 use Drupal\Component\Datetime\TimeInterface;
 

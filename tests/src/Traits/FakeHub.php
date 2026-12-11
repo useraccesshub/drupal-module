@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Drupal\Tests\useraccesshub;
+namespace Drupal\Tests\useraccesshub\Traits;
 
 use Drupal\Core\State\StateInterface;
 use Drupal\useraccesshub\Jwt\Base64Url;
@@ -45,14 +45,15 @@ final class FakeHub {
     if (!is_array($details)) {
       throw new \RuntimeException('Could not read the key.');
     }
-    return [[
+    $key = [
       'kty' => 'RSA',
       'alg' => 'RS256',
       'use' => 'sig',
       'kid' => self::KID,
       'n' => Base64Url::encode($details['rsa']['n']),
       'e' => Base64Url::encode($details['rsa']['e']),
-    ]];
+    ];
+    return [$key];
   }
 
   /**

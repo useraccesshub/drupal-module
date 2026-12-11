@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\useraccesshub\Functional;
 
-use Drupal\Tests\useraccesshub\FakeHub;
+use Drupal\Tests\useraccesshub\Traits\FakeHub;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
