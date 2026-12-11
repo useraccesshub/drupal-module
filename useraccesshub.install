@@ -12,6 +12,8 @@ use Drupal\user\Entity\Role;
 
 /**
  * Implements hook_requirements().
+ *
+ * @phpstan-return array<string, array<string, mixed>>
  */
 function useraccesshub_requirements(string $phase): array {
   if ($phase !== 'install' && $phase !== 'runtime') {

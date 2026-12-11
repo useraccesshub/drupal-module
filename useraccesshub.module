@@ -12,13 +12,14 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
 
 /**
  * Implements hook_help().
+ *
+ * @phpstan-return array<string, mixed>|null
  */
 function useraccesshub_help(string $route_name, RouteMatchInterface $route_match): ?array {
   if ($route_name !== 'help.page.useraccesshub') {
     return NULL;
   }
-  return [
-    '#markup' => '<p>' . new TranslatableMarkup('User Access Hub manages people and their roles across many sites. Once this site is connected, people the hub gives access log in here with <em>Log in with User Access Hub</em>, and the hub decides which of the managed roles they get.') . '</p>'
-    . '<p>' . new TranslatableMarkup('See the <a href=":docs">User Access Hub documentation</a>.', [':docs' => 'https://docs.useraccesshub.com/']) . '</p>',
-  ];
+  $about = new TranslatableMarkup('User Access Hub manages people and their roles across many sites. Once this site is connected, people the hub gives access log in here with <em>Log in with User Access Hub</em>, and the hub decides which of the managed roles they get.');
+  $docs = new TranslatableMarkup('See the <a href=":docs">User Access Hub documentation</a>.', [':docs' => 'https://docs.useraccesshub.com/']);
+  return ['#markup' => '<p>' . $about . '</p><p>' . $docs . '</p>'];
 }

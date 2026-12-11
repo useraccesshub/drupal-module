@@ -1,10 +1,11 @@
+# PHPStan for the 3.3 line: level 6, analysed as PHP 8.3, the lowest PHP the
+# line supports. drupal.org's CI picks this file up; locally, run it from a
+# Drupal 11 or 12 test site with phpstan/phpstan and mglaman/phpstan-drupal
+# (see useraccesshub-ops/local-sites).
 parameters:
-  level: 1
-  scanFiles:
-    - ../../../core/includes/install.inc
-    - ../../../core/modules/user/user.module
-    - ../../../core/modules/user/src/RoleInterface.php
+  level: 6
+  phpVersion: 80300
   paths:
-    - src
-    - useraccesshub.install
-    - useraccesshub.module
+    - .
+  excludePaths:
+    - vendor (?)
