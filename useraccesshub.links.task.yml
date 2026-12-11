@@ -1,0 +1,4 @@
+useraccesshub.settings:
+  title: Connection
+  route_name: useraccesshub.settings
+  base_route: useraccesshub.settings

@@ -82,15 +82,17 @@ final class KeySet {
   /**
    * What the last fetch found, for the checks on the Connection tab.
    *
-   * @return array{url: string, fetched: int, date: int|null, etag: string, error: string|null}|null
-   *   The URL, when it was fetched, the server's Date, the ETag and the
-   *   last error; NULL if nothing was fetched yet.
+   * @return array{url: string, fetched: int, date: int|null, etag: string, error: string|null, count: int}|null
+   *   The URL, when keys were last fetched (0 if never), the hub's Date
+   *   then, the ETag, the last error and how many keys are held; NULL if
+   *   no fetch was tried for this URL.
    */
   public function lastFetch(): ?array {
     $set = $this->stored();
     if ($set === NULL) {
       return NULL;
     }
+    $set['count'] = count($set['keys']);
     unset($set['keys']);
     return $set;
   }

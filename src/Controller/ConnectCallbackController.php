@@ -6,6 +6,7 @@ namespace Drupal\useraccesshub\Controller;
 
 use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\Url;
+use Drupal\useraccesshub\Checks;
 use Drupal\useraccesshub\Connect\ConnectFailed;
 use Drupal\useraccesshub\Connect\Connector;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -17,13 +18,16 @@ use Symfony\Component\HttpFoundation\Request;
  */
 final class ConnectCallbackController extends ControllerBase {
 
-  public function __construct(private readonly Connector $connector) {}
+  public function __construct(
+    private readonly Connector $connector,
+    private readonly Checks $checks,
+  ) {}
 
   /**
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container): static {
-    return new static($container->get('useraccesshub.connector'));
+    return new static($container->get('useraccesshub.connector'), $container->get('useraccesshub.checks'));
   }
 
   /**
@@ -32,9 +36,11 @@ final class ConnectCallbackController extends ControllerBase {
   public function callback(Request $request): RedirectResponse {
     try {
       $result = $this->connector->finish($this->currentUser(), $request);
+      // Fetch the keys and check the clock straight away.
+      $this->checks->run();
       $this->messenger()->addStatus($result['environment']
         ? $this->t('This environment is connected. People assigned to the site can log in here. <a href=":hub">Open this site in User Access Hub →</a>', [':hub' => $result['hub_url']])
-        : $this->t('Connected. <a href=":hub">Give people access in User Access Hub →</a>', [':hub' => $result['hub_url']]));
+        : $this->t('Connected. Nobody can log in through the hub until they\'re given access. <a href=":hub">Give people access in User Access Hub →</a>', [':hub' => $result['hub_url']]));
     }
     catch (ConnectFailed $e) {
       $this->messenger()->addError($e->getMessage());

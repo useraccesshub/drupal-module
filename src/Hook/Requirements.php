@@ -7,6 +7,8 @@ namespace Drupal\useraccesshub\Hook;
 use Drupal\Core\Extension\Requirement\RequirementSeverity;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\Core\Url;
+use Drupal\useraccesshub\Checks;
 
 /**
  * The module's Status report entries.
@@ -29,7 +31,7 @@ final class Requirements {
   }
 
   /**
-   * The checks: OpenSSL, and at runtime the hub's address.
+   * The checks: OpenSSL, and at runtime the connection and its checks.
    *
    * @param bool $runtime
    *   FALSE at install, when the module's services don't exist yet.
@@ -57,8 +59,64 @@ final class Requirements {
           'severity' => self::severity('Warning'),
         ];
       }
+      $requirements['useraccesshub_connection'] = self::connection();
     }
     return $requirements;
+  }
+
+  /**
+   * The connection: not connected, not at this address, or the checks.
+   *
+   * @return array<string, mixed>
+   *   The requirement.
+   */
+  private static function connection(): array {
+    $settings = Url::fromRoute('useraccesshub.settings')->toString();
+    $requirement = ['title' => new TranslatableMarkup('User Access Hub')];
+    $origin = \Drupal::request()->getSchemeAndHttpHost();
+    $status = \Drupal::service('useraccesshub.connector')->status($origin);
+    if ($status === 'not_connected') {
+      return $requirement + [
+        'value' => new TranslatableMarkup('Not connected'),
+        'description' => new TranslatableMarkup('Nobody can log in through the hub until this site is <a href=":settings">connected</a>.', [':settings' => $settings]),
+        'severity' => self::severity('Warning'),
+      ];
+    }
+    if ($status === 'unregistered') {
+      return $requirement + [
+        'value' => new TranslatableMarkup("This address isn't connected"),
+        'description' => new TranslatableMarkup('Logins through the hub are refused at @origin until you <a href=":settings">connect this environment</a>.', [
+          '@origin' => $origin,
+          ':settings' => $settings,
+        ]),
+        'severity' => self::severity('Warning'),
+      ];
+    }
+    $results = \Drupal::service('useraccesshub.checks')->results();
+    $worst = Checks::worst($results);
+    $problems = [];
+    foreach ($results as $result) {
+      if ($result['level'] !== 'ok') {
+        $problems[] = $result['title'] . ': ' . $result['value'] . ($result['description'] !== NULL ? '. ' . $result['description'] : '');
+      }
+    }
+    return $requirement + [
+      'value' => match ($worst) {
+        'ok' => new TranslatableMarkup('Connected'),
+        'warning' => new TranslatableMarkup('Connected, with warnings'),
+        default => new TranslatableMarkup('Connected, but checks are failing'),
+      },
+      'description' => $problems === [] ? '' : [
+        '#theme' => 'item_list',
+        '#items' => $problems,
+        '#suffix' => (string) new TranslatableMarkup('See the <a href=":settings">Connection tab</a>.', [':settings' => $settings]),
+      ],
+      'severity' => self::severity(match ($worst) {
+        'ok' => 'OK',
+        'warning' => 'Warning',
+        default => 'Error',
+      }),
+    ];
   }
 
   /**

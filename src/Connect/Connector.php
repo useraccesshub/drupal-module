@@ -76,6 +76,8 @@ final class Connector {
    * @return string
    *   not_connected, unregistered (connected, but not at this address) or
    *   connected.
+   *
+   * @phpstan-impure
    */
   public function status(string $origin): string {
     if (!$this->connection->isConnected()) {
@@ -103,7 +105,6 @@ final class Connector {
       'origin' => $origin,
       'started' => $now,
     ], self::LIFETIME);
-    $this->state->set(self::STATE_PENDING, ['started' => $now, 'expires' => $now + self::LIFETIME, 'declined' => FALSE]);
 
     $query = [
       'origin' => $origin,
@@ -117,7 +118,50 @@ final class Connector {
     if ($this->connection->isConnected()) {
       $query['site'] = $this->connection->siteId();
     }
-    return $this->connection->wwwUrl() . '/connect?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+    $url = $this->connection->wwwUrl() . '/connect?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+    $this->discardPending();
+    $this->state->set(self::STATE_PENDING, [
+      'state' => $state,
+      'url' => $url,
+      'origin' => $origin,
+      'started' => $now,
+      'expires' => $now + self::LIFETIME,
+      'declined' => FALSE,
+    ]);
+    return $url;
+  }
+
+  /**
+   * The connection waiting for approval at an address, if any.
+   *
+   * A declined request is kept, so the Connection tab can say so, until it
+   * expires or is started again.
+   *
+   * @return array{state: string, url: string, origin: string, started: int, expires: int, declined: bool}|null
+   *   The request.
+   *
+   * @phpstan-impure
+   */
+  public function pending(string $origin): ?array {
+    $pending = $this->state->get(self::STATE_PENDING);
+    if (!is_array($pending) || !isset($pending['state'], $pending['url'], $pending['expires'])
+      || ($pending['origin'] ?? NULL) !== $origin
+      || $pending['expires'] <= $this->time->getCurrentTime()) {
+      return NULL;
+    }
+    /** @var array{state: string, url: string, origin: string, started: int, expires: int, declined: bool} $pending */
+    return $pending;
+  }
+
+  /**
+   * Throws away the request waiting for approval, as Start again does.
+   */
+  public function discardPending(): void {
+    $pending = $this->state->get(self::STATE_PENDING);
+    if (is_array($pending) && is_string($pending['state'] ?? NULL)) {
+      $this->keyValue->get(self::COLLECTION)->delete($pending['state']);
+    }
+    $this->state->delete(self::STATE_PENDING);
   }
 
   /**
@@ -145,7 +189,10 @@ final class Connector {
     $store->delete($state);
 
     if ($request->query->get('error') === 'access_denied') {
-      $this->state->set(self::STATE_PENDING, ['declined' => TRUE] + (array) $this->state->get(self::STATE_PENDING, []));
+      $pending = $this->state->get(self::STATE_PENDING);
+      if (is_array($pending) && ($pending['state'] ?? NULL) === $state) {
+        $this->state->set(self::STATE_PENDING, ['declined' => TRUE] + $pending);
+      }
       throw new ConnectFailed('declined', 'The connection was declined in User Access Hub.');
     }
     $code = $request->query->get('code');
@@ -167,7 +214,6 @@ final class Connector {
       'group' => $result['group'],
       'hub_url' => $result['hub_url'],
       'connected' => $this->time->getCurrentTime(),
-      'notice' => TRUE,
     ]);
     $this->logger->notice('Connected @origin to User Access Hub as @site.', [
       '@origin' => $started['origin'],

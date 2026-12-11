@@ -1,0 +1,9 @@
+admin:
+  css:
+    theme:
+      css/admin.css: {}
+  js:
+    js/copy.js: {}
+  dependencies:
+    - core/drupal
+    - core/once

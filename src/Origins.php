@@ -33,6 +33,8 @@ final class Origins {
 
   /**
    * Whether the hub has registered this origin as one of the site's.
+   *
+   * @phpstan-impure
    */
   public function isRegistered(string $origin): bool {
     return in_array(strtolower($origin), $this->all(), TRUE);
@@ -63,6 +65,8 @@ final class Origins {
    *
    * @return list<string>
    *   Lowercase origins.
+   *
+   * @phpstan-impure
    */
   public function all(): array {
     $origins = $this->state->get(self::STATE, []);

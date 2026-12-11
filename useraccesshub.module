@@ -23,3 +23,12 @@ function useraccesshub_help(string $route_name, RouteMatchInterface $route_match
   $docs = new TranslatableMarkup('See the <a href=":docs">User Access Hub documentation</a>.', [':docs' => 'https://docs.useraccesshub.com/']);
   return ['#markup' => '<p>' . $about . '</p><p>' . $docs . '</p>'];
 }
+
+/**
+ * Implements hook_cron().
+ *
+ * Runs the connection's checks at most once an hour.
+ */
+function useraccesshub_cron(): void {
+  \Drupal::service('useraccesshub.checks')->cron();
+}

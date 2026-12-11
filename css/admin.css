@@ -1,0 +1,21 @@
+/**
+ * @file
+ * The User Access Hub settings pages.
+ */
+
+.useraccesshub-details {
+  max-width: 60rem;
+}
+.useraccesshub-details th {
+  width: 14rem;
+  vertical-align: top;
+}
+.useraccesshub-check--ok {
+  color: var(--color-success, #325e1c);
+}
+.useraccesshub-check--warning {
+  color: var(--color-warning, #734c00);
+}
+.useraccesshub-check--error {
+  color: var(--color-error, #a51b00);
+}

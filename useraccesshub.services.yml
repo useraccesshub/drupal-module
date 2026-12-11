@@ -23,3 +23,7 @@ services:
     class: Drupal\useraccesshub\Origins
     arguments: ['@state']
   Drupal\useraccesshub\Origins: '@useraccesshub.origins'
+  useraccesshub.checks:
+    class: Drupal\useraccesshub\Checks
+    arguments: ['@useraccesshub.connection', '@useraccesshub.key_set', '@useraccesshub.origins', '@state', '@datetime.time', '@date.formatter', '@string_translation']
+  Drupal\useraccesshub\Checks: '@useraccesshub.checks'

@@ -160,6 +160,35 @@ final class ConnectorTest extends KernelTestBase {
   }
 
   /**
+   * The request waiting for approval, a decline, and Start again.
+   */
+  public function testPending(): void {
+    $connector = $this->connector([]);
+    $this->assertNull($connector->pending('https://shop.example.com'));
+    $first = $this->started($connector);
+    $pending = $connector->pending('https://shop.example.com');
+    $this->assertNotNull($pending);
+    $this->assertSame($first, $pending['state']);
+    $this->assertStringContainsString("state=$first", $pending['url']);
+    $this->assertNull($connector->pending('https://staging.example.com'), 'Waiting only at the address that started it.');
+
+    // Start again throws the first request away.
+    $second = $this->started($connector);
+    $this->assertSame($second, $connector->pending('https://shop.example.com')['state'] ?? NULL);
+    $this->assertFailed('expired', $connector, ['state' => $first, 'code' => 'uahc_code']);
+
+    // A decline is shown until it expires.
+    $this->assertFailed('declined', $connector, ['state' => $second, 'error' => 'access_denied']);
+    $this->assertTrue($connector->pending('https://shop.example.com')['declined'] ?? NULL);
+    $this->clock->now += Connector::LIFETIME;
+    $this->assertNull($connector->pending('https://shop.example.com'));
+
+    $this->started($connector);
+    $connector->discardPending();
+    $this->assertNull($connector->pending('https://shop.example.com'));
+  }
+
+  /**
    * Uninstalling removes started connections and the connection's state.
    */
   public function testUninstall(): void {
