@@ -4,3 +4,10 @@ services:
     factory: ['Drupal\useraccesshub\Connection', 'fromConstants']
     arguments: ['@config.factory']
   Drupal\useraccesshub\Connection: '@useraccesshub.connection'
+  useraccesshub.key_set:
+    class: Drupal\useraccesshub\KeySet
+    arguments: ['@useraccesshub.connection', '@http_client', '@cache.default', '@state', '@datetime.time', '@logger.channel.useraccesshub']
+  Drupal\useraccesshub\KeySet: '@useraccesshub.key_set'
+  logger.channel.useraccesshub:
+    parent: logger.channel_base
+    arguments: ['useraccesshub']
