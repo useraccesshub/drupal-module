@@ -1,0 +1,138 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\useraccesshub\EventSubscriber;
+
+use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Core\Config\ConfigFactoryInterface;
+use Drupal\Core\Messenger\MessengerInterface;
+use Drupal\Core\Session\AccountProxyInterface;
+use Drupal\Core\StringTranslation\StringTranslationTrait;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\Core\Url;
+use Drupal\useraccesshub\Accounts;
+use Drupal\useraccesshub\Sessions;
+use Drupal\useraccesshub\SignIn;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\HttpKernel\KernelEvents;
+
+/**
+ * Accounts linked to the hub only use sessions the hub made (§7, A8).
+ *
+ * Checked on every request, after authentication and its route filter: a
+ * linked account must be in a session marked by the hub's sign-in (within
+ * the Login tab's longest session) or by break-glass (within an hour).
+ * Anything else, such as a session from before the account was linked or
+ * one made by another login module, is logged out. Session-less logins
+ * (Basic Auth, tokens) are refused for linked accounts.
+ */
+final class SessionGuard implements EventSubscriberInterface {
+
+  use StringTranslationTrait;
+
+  /**
+   * How long a break-glass session lasts, in seconds.
+   */
+  public const BREAK_GLASS_LIFETIME = 3600;
+
+  /**
+   * Routes that log in by one-time link: break-glass is marked there.
+   */
+  private const RESET_ROUTES = ['user.reset', 'user.reset.form', 'user.reset.login'];
+
+  /**
+   * Routes that start or finish a hub login: a stale session just ends.
+   */
+  private const SIGN_IN_ROUTES = ['useraccesshub.sso_start', 'useraccesshub.sso', 'user.logout', 'user.logout.confirm'];
+
+  public function __construct(
+    private readonly AccountProxyInterface $currentUser,
+    private readonly Accounts $accounts,
+    private readonly ConfigFactoryInterface $configFactory,
+    private readonly Sessions $sessions,
+    private readonly MessengerInterface $messenger,
+    private readonly TimeInterface $time,
+    private readonly LoggerInterface $logger,
+  ) {}
+
+  /**
+   * {@inheritdoc}
+   */
+  public static function getSubscribedEvents(): array {
+    // After AuthenticationSubscriber::onKernelRequestFilterProvider (31).
+    return [KernelEvents::REQUEST => ['onRequest', 30]];
+  }
+
+  /**
+   * Checks a linked account's session.
+   */
+  public function onRequest(RequestEvent $event): void {
+    if (!$event->isMainRequest() || $this->currentUser->isAnonymous()) {
+      return;
+    }
+    $uid = (int) $this->currentUser->id();
+    $sub = $this->accounts->sub($uid);
+    $request = $event->getRequest();
+    $route = $request->attributes->get('_route');
+    if ($sub === NULL || in_array($route, self::RESET_ROUTES, TRUE)) {
+      return;
+    }
+
+    $session = $request->hasSession() ? $request->getSession() : NULL;
+    if ($session === NULL || (int) $session->get('uid') !== $uid) {
+      $this->logger->warning('Refused a login without a session for @name, which is linked to User Access Hub.', [
+        '@name' => $this->currentUser->getAccountName(),
+      ]);
+      $message = (string) $this->t('Accounts linked to User Access Hub can only log in through the hub.');
+      $event->setResponse(new Response($message, 403, ['Content-Type' => 'text/plain; charset=utf-8']));
+      return;
+    }
+
+    $problem = $this->problem($session->get(SignIn::SESSION_KEY), $sub);
+    if ($problem === NULL) {
+      return;
+    }
+    $this->logger->notice('Logged out @name: @problem', [
+      '@name' => $this->currentUser->getAccountName(),
+      '@problem' => $problem,
+    ]);
+    $this->sessions->logout();
+    if (in_array($route, self::SIGN_IN_ROUTES, TRUE)) {
+      return;
+    }
+    $this->messenger->addWarning($problem);
+    $options = $request->isMethod('GET') ? ['query' => ['destination' => $request->getRequestUri()]] : [];
+    $event->setResponse(new RedirectResponse(Url::fromRoute('user.login', [], $options)->toString()));
+  }
+
+  /**
+   * What's wrong with a linked account's session, if anything.
+   *
+   * @param mixed $mark
+   *   The session's mark from the hub's sign-in or break-glass.
+   * @param string $sub
+   *   The account's hub user.
+   */
+  private function problem(mixed $mark, string $sub): ?TranslatableMarkup {
+    $now = $this->time->getCurrentTime();
+    if (is_array($mark) && is_int($mark['sso'] ?? NULL) && ($mark['sub'] ?? NULL) === $sub) {
+      $lifetime = $this->configFactory->get('useraccesshub.settings')->get('session_lifetime');
+      $lifetime = is_int($lifetime) && $lifetime > 0 ? $lifetime : 43200;
+      return $now - $mark['sso'] > $lifetime
+        ? $this->t('Your login session ended. Log in with User Access Hub again.')
+        : NULL;
+    }
+    if (is_array($mark) && is_int($mark['break_glass'] ?? NULL)) {
+      return $now - $mark['break_glass'] > self::BREAK_GLASS_LIFETIME
+        ? $this->t('Your one-time login session ended after an hour.')
+        : NULL;
+    }
+    return $this->t('This account logs in through User Access Hub, so you were logged out. Use Log in with User Access Hub.');
+  }
+
+}
