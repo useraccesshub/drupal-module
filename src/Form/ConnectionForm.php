@@ -19,8 +19,8 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  * The Connection tab (sso-protocol.md §15, mockups/spoke/drupal-*.html).
  *
  * One of four states: not connected, waiting for approval (or declined),
- * connected with the checks, and this address isn't connected. Disconnect
- * comes with #19.
+ * connected with the checks, and this address isn't connected. The last
+ * two link to Disconnect.
  */
 final class ConnectionForm extends FormBase {
 
@@ -217,6 +217,7 @@ final class ConnectionForm extends FormBase {
       '#value' => $this->t('Connect this environment'),
       '#button_type' => 'primary',
     ];
+    $form['actions']['disconnect'] = $this->disconnectLink();
     $after = $this->t("A group owner or one of the site's managers approves it in User Access Hub. Environments use no credits.");
     if (Checks::isLocal($origin)) {
       $after .= ' ' . $this->t('Local addresses like this one are never contacted by the hub.');
@@ -309,7 +310,23 @@ final class ConnectionForm extends FormBase {
       '#value' => $this->t('Run checks now'),
       '#submit' => ['::runChecks'],
     ];
+    $form['actions']['disconnect'] = $this->disconnectLink();
     return $form;
+  }
+
+  /**
+   * The Disconnect button, to its confirmation page.
+   *
+   * @return array<string, mixed>
+   *   The render array.
+   */
+  private function disconnectLink(): array {
+    return [
+      '#type' => 'link',
+      '#title' => $this->t('Disconnect'),
+      '#url' => Url::fromRoute('useraccesshub.disconnect'),
+      '#attributes' => ['class' => ['button', 'button--danger']],
+    ];
   }
 
   /**

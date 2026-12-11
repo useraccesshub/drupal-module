@@ -167,6 +167,28 @@ final class Accounts {
   }
 
   /**
+   * Every linked account: whether the hub blocked it, by uid.
+   *
+   * @return array<int, bool>
+   *   Blocked by the hub, by uid.
+   */
+  public function all(): array {
+    $rows = $this->database->select(self::TABLE, 'a')->fields('a', ['uid', 'blocked'])->orderBy('uid')->execute();
+    $all = [];
+    foreach ($rows ?? [] as $row) {
+      $all[(int) $row->uid] = (bool) $row->blocked;
+    }
+    return $all;
+  }
+
+  /**
+   * Removes every link, as when disconnecting.
+   */
+  public function unlinkAll(): void {
+    $this->database->delete(self::TABLE)->execute();
+  }
+
+  /**
    * Removes an account's link, as when the account is deleted.
    */
   public function unlink(int $uid): void {

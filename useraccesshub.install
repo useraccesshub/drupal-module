@@ -10,12 +10,9 @@ declare(strict_types=1);
 use Drupal\Core\Hook\Attribute\LegacyRequirementsHook;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\useraccesshub\Accounts;
-use Drupal\useraccesshub\Connect\Connector;
 use Drupal\useraccesshub\Hook\Requirements;
 use Drupal\useraccesshub\Jwt\TokenVerifier;
 use Drupal\useraccesshub\KeySet;
-use Drupal\useraccesshub\Origins;
-use Drupal\useraccesshub\SignIn;
 use Drupal\user\Entity\Role;
 
 /**
@@ -98,14 +95,19 @@ function useraccesshub_schema(): array {
  * Implements hook_uninstall().
  */
 function useraccesshub_uninstall(): void {
-  \Drupal::state()->deleteMultiple([
-    Connector::STATE_PENDING,
-    Connector::STATE_CONNECTED,
-    KeySet::STATE_RETRY,
-    Origins::STATE,
-  ]);
-  \Drupal::keyValueExpirable(Connector::COLLECTION)->deleteAll();
-  \Drupal::keyValueExpirable(SignIn::COLLECTION)->deleteAll();
+  // Uninstalling always disconnects. The confirmation form asked what
+  // happens to the linked accounts and has already done it; drush
+  // pm:uninstall can't ask, so they're kept as normal accounts. (The table
+  // is missing if update 11301 hasn't run.)
+  $table = \Drupal::database()->schema()->tableExists(Accounts::TABLE);
+  $linked = $table ? count(\Drupal::service('useraccesshub.accounts')->all()) : 0;
+  if ($linked > 0) {
+    $message = new TranslatableMarkup('The @count accounts linked to User Access Hub were kept as normal accounts. To block or delete them instead, run the uah:disconnect command (drush or dr) before uninstalling.', ['@count' => $linked]);
+    \Drupal::logger('useraccesshub')->warning((string) $message);
+    \Drupal::messenger()->addWarning($message);
+  }
+  \Drupal::service('useraccesshub.disconnect')->forget();
+  \Drupal::state()->deleteMultiple([KeySet::STATE_RETRY]);
   \Drupal::keyValueExpirable(TokenVerifier::JTI_COLLECTION)->deleteAll();
   \Drupal::cache()->delete(KeySet::CID);
 }

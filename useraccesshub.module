@@ -11,7 +11,9 @@ use Drupal\Core\Entity\EntityFormInterface;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Routing\RouteMatchInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\useraccesshub\Form\DisconnectForm;
 use Drupal\useraccesshub\SignIn;
+use Drupal\user\AccountCancellation;
 use Drupal\user\RoleInterface;
 use Drupal\user\UserInterface;
 use Drupal\views\ViewExecutable;
@@ -192,4 +194,67 @@ function useraccesshub_views_pre_view(ViewExecutable $view, string $display_id, 
     ],
     'group' => 1,
   ], 'useraccesshub_status');
+}
+
+/**
+ * Implements hook_form_FORM_ID_alter() for system_modules_uninstall_confirm_form.
+ *
+ * Uninstalling disconnects, so the confirmation asks what happens to the
+ * accounts linked to the hub, as Disconnect does.
+ *
+ * @phpstan-param array<mixed> $form
+ */
+function useraccesshub_form_system_modules_uninstall_confirm_form_alter(array &$form, FormStateInterface $form_state): void {
+  $modules = \Drupal::keyValueExpirable('modules_uninstall')->get((string) \Drupal::currentUser()->id());
+  if (!is_array($modules) || !in_array('useraccesshub', $modules, TRUE)) {
+    return;
+  }
+  $site = \Drupal::config('system.site')->get('name');
+  $question = DisconnectForm::question([], \Drupal::service('useraccesshub.disconnect')->linked());
+  $form['useraccesshub'] = [
+    '#type' => 'fieldset',
+    '#title' => new TranslatableMarkup('Uninstalling disconnects @site from User Access Hub', ['@site' => $site]),
+    '#weight' => 5,
+    'question' => $question,
+    'after' => [
+      '#type' => 'html_tag',
+      '#tag' => 'p',
+      '#value' => new TranslatableMarkup("The module's settings and its record of which accounts are linked are removed. The hub notices at its next check and shows the site as disconnected; to stop paying for it, a group owner removes it in User Access Hub."),
+    ],
+  ];
+  // Disconnecting comes before core uninstalls, but deleting accounts comes
+  // after: it's a batch, and Form API runs every handler after one that sets
+  // a batch as part of that batch.
+  array_unshift($form['#submit'], 'useraccesshub_uninstall_confirm_submit');
+  $form['#submit'][] = 'useraccesshub_uninstall_confirm_delete';
+}
+
+/**
+ * Disconnects before uninstalling, as chosen.
+ *
+ * @phpstan-param array<mixed> $form
+ */
+function useraccesshub_uninstall_confirm_submit(array &$form, FormStateInterface $form_state): void {
+  $choice = (string) ($form_state->getValue('useraccesshub_accounts') ?? 'keep');
+  $form_state->set('useraccesshub_delete', \Drupal::service('useraccesshub.disconnect')->disconnect($choice));
+}
+
+/**
+ * Deletes the accounts chosen, once the module is uninstalled.
+ *
+ * The module's services are gone by now, so this uses core's alone.
+ *
+ * @phpstan-param array<mixed> $form
+ */
+function useraccesshub_uninstall_confirm_delete(array &$form, FormStateInterface $form_state): void {
+  $uids = $form_state->get('useraccesshub_delete');
+  foreach (is_array($uids) ? $uids : [] as $uid) {
+    // AccountCancellation replaces user_cancel() from Drupal 11.5.
+    if (class_exists(AccountCancellation::class) && \Drupal::hasService(AccountCancellation::class)) {
+      \Drupal::service(AccountCancellation::class)->cancel([], (int) $uid, 'user_cancel_reassign');
+      continue;
+    }
+    // @phpstan-ignore function.deprecated (Drupal 11.0 to 11.4 have no AccountCancellation.)
+    user_cancel([], (int) $uid, 'user_cancel_reassign');
+  }
 }

@@ -53,3 +53,7 @@ services:
   useraccesshub.user_forms:
     class: Drupal\useraccesshub\UserForms
     arguments: ['@useraccesshub.connection', '@useraccesshub.origins', '@useraccesshub.accounts', '@useraccesshub.managed_roles', '@request_stack', '@current_route_match', '@redirect.destination', '@date.formatter', '@string_translation']
+  useraccesshub.disconnect:
+    class: Drupal\useraccesshub\Disconnect
+    arguments: ['@config.factory', '@useraccesshub.accounts', '@useraccesshub.origins', '@state', '@keyvalue.expirable', '@entity_type.manager', '@useraccesshub.sessions', '@current_user', '@request_stack', '@logger.channel.useraccesshub', '@?Drupal\user\AccountCancellation']
+  Drupal\useraccesshub\Disconnect: '@useraccesshub.disconnect'

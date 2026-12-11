@@ -103,3 +103,11 @@ useraccesshub.api_packages:
     _access: 'TRUE'
   options:
     no_cache: TRUE
+
+useraccesshub.disconnect:
+  path: /admin/config/people/useraccesshub/disconnect
+  defaults:
+    _form: '\Drupal\useraccesshub\Form\DisconnectForm'
+    _title: 'Disconnect'
+  requirements:
+    _permission: 'administer user access hub'
