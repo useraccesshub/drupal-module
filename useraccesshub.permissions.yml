@@ -1,3 +1,4 @@
-administer user access hub configuration:
-  title: "Administer User Access Hub Configuration"
+administer user access hub:
+  title: "Administer User Access Hub"
+  description: "Connect this site to User Access Hub, and choose the roles the hub can give and how people log in."
   restrict access: true

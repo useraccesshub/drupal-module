@@ -2,80 +2,56 @@
 
 /**
  * @file
- * Install hooks for the useraccesshub module.
+ * Install, update and requirements hooks for the User Access Hub module.
  */
 
-use Drupal\Core\Link;
+declare(strict_types=1);
+
 use Drupal\Core\StringTranslation\TranslatableMarkup;
-use Drupal\Core\Url;
-use Drupal\useraccesshub\Utility\ApiKey;
+use Drupal\user\Entity\Role;
 
 /**
  * Implements hook_requirements().
  */
-function useraccesshub_requirements($phase) {
-  $requirements = [];
-
-  $severity = \REQUIREMENT_OK;
-  $value = new TranslatableMarkup('Installed');
-  $description = new TranslatableMarkup('OpenSSL is required to securely communicate between User Access Hub and this site.');
-  switch ($phase) {
-    case 'install':
-    case 'runtime':
-      if (!function_exists('openssl_verify')) {
-        $severity = \REQUIREMENT_ERROR;
-        $value = '';
-        $support_url = 'https://www.php.net/manual/openssl.installation.php';
-        $description = new TranslatableMarkup(
-          'The openssl_verify() PHP function is required by the User Access Hub module. Make sure PHP is compiled with openssl support - @install_link.',
-          [
-            '@install_link' => Link::fromTextAndUrl($support_url, Url::fromUri($support_url))->toString(),
-          ]
-        );
-      }
-      break;
+function useraccesshub_requirements(string $phase): array {
+  if ($phase !== 'install' && $phase !== 'runtime') {
+    return [];
   }
-
-  $requirements['useraccesshub_openssl'] = [
-    'title' => new TranslatableMarkup('OpenSSL support'),
-    'description' => $description,
-    'severity' => $severity,
-    'value' => $value,
+  $openssl = function_exists('openssl_verify');
+  return [
+    'useraccesshub_openssl' => [
+      'title' => new TranslatableMarkup('OpenSSL for User Access Hub'),
+      'value' => $openssl ? new TranslatableMarkup('Available') : new TranslatableMarkup('Missing'),
+      'description' => $openssl ? '' : new TranslatableMarkup("User Access Hub checks the hub's signatures with PHP's OpenSSL extension. Ask your host to enable it."),
+      'severity' => $openssl ? REQUIREMENT_OK : REQUIREMENT_ERROR,
+    ],
   ];
-
-  return $requirements;
 }
 
 /**
- * Implements hook_install().
+ * Removes version 1's settings and renames the permission.
+ *
+ * Version 2 connects with the Connect button, so nothing of v1's connection
+ * is kept.
  */
-function useraccesshub_install() {
-  /** @var \Drupal\Core\Config\Config $config */
+function useraccesshub_update_11301(): TranslatableMarkup {
   $config = \Drupal::configFactory()->getEditable('useraccesshub.settings');
-
-  // Generate the API key.
-  $config->set('api_key', ApiKey::generate());
-
-  // Add all roles.
-  $role_entities = \Drupal::entityTypeManager()
-    ->getStorage('user_role')
-    ->loadMultiple();
-  $roles = [];
-  /** @var \Drupal\user\Entity\Role $role */
-  foreach ($role_entities as $role_id => $role) {
-    if ($role_id != 'anonymous' && $role_id != 'authenticated') {
-      $roles[$role_id] = $role->label();
+  foreach (['api_key', 'allow_local', 'enabled', 'handshake_enabled', 'public_key', 'site_id', 'default_role'] as $key) {
+    $config->clear($key);
+  }
+  $roles = $config->get('roles');
+  $config->set('roles', is_array($roles) ? array_values($roles) : []);
+  if (!is_string($config->get('redirect')) || $config->get('redirect') === '') {
+    $config->set('redirect', '/user');
+  }
+  $config->save();
+  // The permission was renamed.
+  foreach (Role::loadMultiple() as $role) {
+    if ($role->hasPermission('administer user access hub configuration')) {
+      $role->revokePermission('administer user access hub configuration');
+      $role->grantPermission('administer user access hub');
+      $role->save();
     }
   }
-  $config->set('roles', array_keys($roles));
-
-  // Default everything else.
-  $config->set('allow_local', TRUE);
-  $config->set('enabled', FALSE);
-  $config->set('handshake_enabled', TRUE);
-  $config->set('public_key', '');
-  $config->set('site_id', '');
-  $config->set('redirect', '/user');
-
-  $config->save();
+  return new TranslatableMarkup('Removed the version 1 settings. Connect this site again from Configuration › People › User Access Hub.');
 }

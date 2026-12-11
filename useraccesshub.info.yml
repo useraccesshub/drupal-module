@@ -1,7 +1,6 @@
 name: User Access Hub
-description: Module to allow user authentication through the User Access Hub.
+description: Log in to this site through User Access Hub, which manages people and their roles across many sites.
 package: User Access Hub
 type: module
-core_version_requirement: ^9 || ^10 || ^11
-
-configure: useraccesshub.config.settings
+core_version_requirement: ^11 || ^12
+php: 8.3

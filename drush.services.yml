@@ -1,6 +1,0 @@
-services:
-  useraccesshub.handshake_commands:
-    class: \Drupal\useraccesshub\Commands\HandshakeCommands
-    arguments: ['@config.factory']
-    tags:
-      - { name: drush.command }

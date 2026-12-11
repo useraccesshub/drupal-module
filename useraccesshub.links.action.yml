@@ -1,5 +1,0 @@
-useraccesshub.config.auth.key:
-  route_name: useraccesshub.config.auth.key
-  title: "Generate new API key"
-  appears_on:
-    - useraccesshub.config.auth

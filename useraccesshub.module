@@ -2,155 +2,23 @@
 
 /**
  * @file
- * Hooks for the useraccesshub module.
+ * Hooks for the User Access Hub module.
  */
 
-use Drupal\Core\Form\FormStateInterface;
+declare(strict_types=1);
+
 use Drupal\Core\Routing\RouteMatchInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
-use Drupal\Core\Url;
 
 /**
  * Implements hook_help().
  */
-function useraccesshub_help($route_name, RouteMatchInterface $route_match) {
-  switch ($route_name) {
-    case 'help.page.useraccesshub':
-      $text = file_get_contents(dirname(__FILE__) . '/README.md');
-      if (!\Drupal::moduleHandler()->moduleExists('markdown')) {
-        return '<pre>' . $text . '</pre>';
-      }
-      else {
-        // Use the Markdown filter to render the README.
-        $filter_manager = \Drupal::service('plugin.manager.filter');
-        $settings = \Drupal::configFactory()->get('markdown.settings')->getRawData();
-        $config = ['settings' => $settings];
-        $filter = $filter_manager->createInstance('markdown', $config);
-        return $filter->process($text, 'en');
-      }
+function useraccesshub_help(string $route_name, RouteMatchInterface $route_match): ?array {
+  if ($route_name !== 'help.page.useraccesshub') {
+    return NULL;
   }
-  return NULL;
-}
-
-/**
- * Implements hook_form_alter().
- */
-function useraccesshub_form_alter(array &$form, FormStateInterface $form_state, $form_id) {
-  if ($form_id == 'user_login_form' || $form_id == 'user_pass' || $form_id == 'user_form') {
-    /** @var \Drupal\Core\Config\ImmutableConfig $config */
-    $config = \Drupal::config('useraccesshub.settings');
-    if ($config->get('enabled')) {
-      switch ($form_id) {
-
-        // User Login Form.
-        case 'user_login_form':
-          $form['useraccesshub_wrapper'] = [
-            '#type' => 'fieldset',
-            '#title' => new TranslatableMarkup('User Access Hub'),
-            '#weight' => 100,
-          ];
-          $form['useraccesshub_wrapper']['sso'] = [
-            '#type' => 'link',
-            '#title' => new TranslatableMarkup('Login with User Access Hub'),
-            '#url' => Url::fromUri('https://www.useraccesshub.com/user/login'),
-          ];
-          $form['#validate'][] = '_useraccesshub_validate_login';
-          break;
-
-        // Password Retrieval Form.
-        case 'user_pass':
-          $form['useraccesshub_wrapper'] = [
-            '#type' => 'fieldset',
-            '#title' => new TranslatableMarkup('User Access Hub'),
-            '#weight' => 100,
-          ];
-          $form['useraccesshub_wrapper']['sso'] = [
-            '#type' => 'link',
-            '#title' => new TranslatableMarkup('Reset password with User Access Hub'),
-            '#url' => Url::fromUri('https://www.useraccesshub.com/user/password'),
-          ];
-          $form['#validate'][] = '_useraccesshub_validate_password';
-          break;
-
-        // User Edit Form.
-        case 'user_form':
-          $roles = \Drupal::currentUser()->getRoles(TRUE);
-          $managed_roles = array_intersect($config->get('roles'), $roles);
-          if (count($managed_roles)) {
-            $form['account']['mail']['#disabled'] = TRUE;
-
-            // Add a note to the description so people know why the email
-            // address is disabled.
-            $description = $form['account']['mail']['#description']->getUntranslatedString();
-            $args = $form['account']['mail']['#description']->getArguments();
-            $options = $form['account']['mail']['#description']->getOptions();
-            $description .= '<br/>This field is disabled because this account is managed by User Access Hub.';
-            // phpcs:ignore
-            $form['account']['mail']['#description'] = new TranslatableMarkup($description, $args, $options);
-          }
-          break;
-      }
-    }
-  }
-}
-
-/**
- * Validate Login.
- *
- * @param array $form
- *   The form to validate.
- * @param \Drupal\Core\Form\FormStateInterface $form_state
- *   The form state.
- */
-function _useraccesshub_validate_login(array &$form, FormStateInterface $form_state) {
-  /** @var \Drupal\Core\Config\ImmutableConfig $config */
-  $config = \Drupal::config('useraccesshub.settings');
-  if ($config->get('enabled')) {
-
-    // Prevent login if the user has a role that is managed by User Access Hub,
-    // unless local accounts are allowed.
-    if (!$config->get('allow_local')) {
-      $values = $form_state->getValues();
-      $user = user_load_by_name($values['name']);
-      if ($user) {
-        $roles = $user->getRoles(TRUE);
-        $managed_roles = array_intersect($config->get('roles'), $roles);
-        if (count($managed_roles)) {
-          $form_state->setErrorByName('name', new TranslatableMarkup('This user must login using User Access Hub.'));
-        }
-      }
-    }
-  }
-}
-
-/**
- * Validate password retrieval.
- *
- * @param array $form
- *   The form to validate.
- * @param \Drupal\Core\Form\FormStateInterface $form_state
- *   The form state.
- */
-function _useraccesshub_validate_password(array &$form, FormStateInterface $form_state) {
-  /** @var \Drupal\Core\Config\ImmutableConfig $config */
-  $config = \Drupal::config('useraccesshub.settings');
-  if ($config->get('enabled')) {
-
-    // Prevent password retrieval if the user has a role that is managed by
-    // User Access Hub, unless local accounts are allowed.
-    if (!$config->get('allow_local')) {
-      $values = $form_state->getValues();
-      $user = user_load_by_name($values['name']);
-      if (!$user) {
-        $user = user_load_by_mail($values['name']);
-      }
-      if ($user) {
-        $roles = $user->getRoles(TRUE);
-        $managed_roles = array_intersect($config->get('roles'), $roles);
-        if (count($managed_roles)) {
-          $form_state->setErrorByName('name', new TranslatableMarkup('Password retrieval for this user must be done using User Access Hub.'));
-        }
-      }
-    }
-  }
+  return [
+    '#markup' => '<p>' . new TranslatableMarkup('User Access Hub manages people and their roles across many sites. Once this site is connected, people the hub gives access log in here with <em>Log in with User Access Hub</em>, and the hub decides which of the managed roles they get.') . '</p>'
+    . '<p>' . new TranslatableMarkup('See the <a href=":docs">User Access Hub documentation</a>.', [':docs' => 'https://docs.useraccesshub.com/']) . '</p>',
+  ];
 }
