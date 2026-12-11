@@ -16,8 +16,8 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 /**
  * The Connection tab: connect this site to User Access Hub.
  *
- * Minimal for now (#6): connected or not, and the Connect button. The
- * waiting, checks and disconnect states come with #8.
+ * Minimal for now: not connected, connected, and this address isn't
+ * connected (#7). The waiting, checks and disconnect states come with #8.
  */
 final class ConnectionForm extends FormBase {
 
@@ -53,7 +53,26 @@ final class ConnectionForm extends FormBase {
    */
   public function buildForm(array $form, FormStateInterface $form_state): array {
     $form['#cache']['max-age'] = 0;
-    if ($this->connection->isConnected()) {
+    $origin = $this->getRequest()->getSchemeAndHttpHost();
+    $status = $this->connector->status($origin);
+    if ($status === 'unregistered') {
+      $form['status'] = [
+        '#type' => 'item',
+        '#title' => $this->t("This address isn't connected"),
+        '#markup' => '<p>' . $this->t('This site is connected to User Access Hub as @site, but not at %origin. That happens when the database or configuration was copied from another environment. Nobody can log in here through the hub until this environment is connected.', [
+          '@site' => $this->connection->siteId(),
+          '%origin' => $origin,
+        ]) . '</p><p>' . $this->t("An owner of the site's group, or one of its site managers, approves it in User Access Hub.") . '</p>',
+      ];
+      $form['actions'] = ['#type' => 'actions'];
+      $form['actions']['connect'] = [
+        '#type' => 'submit',
+        '#value' => $this->t('Connect this environment'),
+        '#button_type' => 'primary',
+      ];
+      return $form;
+    }
+    if ($status === 'connected') {
       $connected = $this->state->get(Connector::STATE_CONNECTED, []);
       $form['status'] = [
         '#type' => 'item',

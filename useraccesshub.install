@@ -13,6 +13,7 @@ use Drupal\useraccesshub\Connect\Connector;
 use Drupal\useraccesshub\Hook\Requirements;
 use Drupal\useraccesshub\Jwt\TokenVerifier;
 use Drupal\useraccesshub\KeySet;
+use Drupal\useraccesshub\Origins;
 use Drupal\user\Entity\Role;
 
 /**
@@ -51,6 +52,7 @@ function useraccesshub_uninstall(): void {
     Connector::STATE_PENDING,
     Connector::STATE_CONNECTED,
     KeySet::STATE_RETRY,
+    Origins::STATE,
   ]);
   \Drupal::keyValueExpirable(Connector::COLLECTION)->deleteAll();
   \Drupal::keyValueExpirable(TokenVerifier::JTI_COLLECTION)->deleteAll();

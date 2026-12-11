@@ -11,6 +11,7 @@ use Drupal\useraccesshub\Connect\ConnectFailed;
 use Drupal\useraccesshub\Connect\Connector;
 use Drupal\useraccesshub\Connection;
 use Drupal\useraccesshub\Jwt\Base64Url;
+use Drupal\useraccesshub\Origins;
 use Drupal\user\Entity\Role;
 use Drupal\user\UserInterface;
 use GuzzleHttp\Client;
@@ -171,6 +172,51 @@ final class ConnectorTest extends KernelTestBase {
     $this->assertNull($this->container->get('keyvalue.expirable')->get(Connector::COLLECTION)->get($state));
     $this->assertNull($this->container->get('state')->get(Connector::STATE_PENDING));
     $this->assertNull($this->container->get('state')->get(Connector::STATE_CONNECTED));
+    $this->assertNull($this->container->get('state')->get(Origins::STATE));
+  }
+
+  /**
+   * A copied site ID: this address isn't connected until it's connected.
+   */
+  public function testConnectThisEnvironment(): void {
+    $connector = $this->connector([$this->exchanged(), $this->exchanged()]);
+    $this->assertSame('not_connected', $connector->status('https://shop.example.com'));
+
+    // Connected at production.
+    $query = ['state' => $this->started($connector), 'code' => 'uahc_code'];
+    $result = $connector->finish($this->admin, $this->callbackRequest($query));
+    $this->assertFalse($result['environment']);
+    $this->assertSame('connected', $connector->status('https://shop.example.com'));
+    $this->assertSame('connected', $connector->status('https://SHOP.example.com'));
+
+    // The database is copied to staging: same site ID, new address.
+    $staging = Request::create('https://staging.shop.example.com/admin');
+    $this->assertSame('unregistered', $connector->status('https://staging.shop.example.com'));
+    $url = $connector->start($this->admin, $staging);
+    parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+    $this->assertSame(self::SITE, $query['site'], 'Connect this environment sends the site ID.');
+    $this->assertSame('https://staging.shop.example.com', $query['origin']);
+
+    $callback = ['state' => $query['state'], 'code' => 'uahc_code'];
+    $result = $connector->finish($this->admin, $this->callbackRequest($callback));
+    $this->assertTrue($result['environment']);
+    $this->assertSame('connected', $connector->status('https://staging.shop.example.com'));
+    $this->assertSame('connected', $connector->status('https://shop.example.com'));
+    $this->assertSame('unregistered', $connector->status('https://other.example.com'));
+    $this->assertSame(['https://shop.example.com', 'https://staging.shop.example.com'], $this->container->get('useraccesshub.origins')->all());
+  }
+
+  /**
+   * The list of addresses is capped; the oldest go first.
+   */
+  public function testOriginsCap(): void {
+    $origins = $this->container->get('useraccesshub.origins');
+    for ($i = 0; $i < 60; $i++) {
+      $origins->add("https://e$i.example.com");
+    }
+    $this->assertCount(50, $origins->all());
+    $this->assertFalse($origins->isRegistered('https://e9.example.com'));
+    $this->assertTrue($origins->isRegistered('https://e59.example.com'));
   }
 
   /**
@@ -270,6 +316,7 @@ final class ConnectorTest extends KernelTestBase {
       $this->container->get('extension.list.module'),
       $this->clock,
       new NullLogger(),
+      $this->container->get('useraccesshub.origins'),
     );
   }
 

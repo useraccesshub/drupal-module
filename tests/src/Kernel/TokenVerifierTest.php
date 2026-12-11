@@ -90,6 +90,7 @@ final class TokenVerifierTest extends KernelTestBase {
     $token = $this->token();
     $claims = $this->verifier->verify($token, 'uah-sso+jwt', self::ORIGIN, ['nonce' => 'n-123']);
     $this->assertSame('uahu_person', $claims['sub']);
+    $this->assertTrue($this->container->get('useraccesshub.origins')->isRegistered(self::ORIGIN), 'A verified token registers its aud.');
     $this->assertRefused('replayed', $token);
   }
 
@@ -119,6 +120,7 @@ final class TokenVerifierTest extends KernelTestBase {
     $this->assertRefused('malformed', $this->token(['exp' => NULL]));
     $this->assertRefused('malformed', $this->token(['exp' => '1800000060']));
     $this->assertCount(0, $this->sent, 'No claim failure fetches the keys.');
+    $this->assertSame([], $this->container->get('useraccesshub.origins')->all(), 'Refused tokens register nothing.');
   }
 
   /**
@@ -307,7 +309,13 @@ final class TokenVerifierTest extends KernelTestBase {
     $this->container->get('cache.default')->delete(KeySet::CID);
     $connection = new Connection($this->container->get('config.factory'));
     $keySet = new KeySet($connection, new Client(['handler' => $stack]), $this->container->get('cache.default'), $this->container->get('state'), $this->clock, new NullLogger());
-    return new TokenVerifier($connection, $keySet, $this->container->get('keyvalue.expirable'), $this->clock);
+    return new TokenVerifier(
+      $connection,
+      $keySet,
+      $this->container->get('keyvalue.expirable'),
+      $this->clock,
+      $this->container->get('useraccesshub.origins'),
+    );
   }
 
 }

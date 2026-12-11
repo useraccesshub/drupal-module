@@ -32,7 +32,9 @@ final class ConnectCallbackController extends ControllerBase {
   public function callback(Request $request): RedirectResponse {
     try {
       $result = $this->connector->finish($this->currentUser(), $request);
-      $this->messenger()->addStatus($this->t('Connected. <a href=":hub">Give people access in User Access Hub →</a>', [':hub' => $result['hub_url']]));
+      $this->messenger()->addStatus($result['environment']
+        ? $this->t('This environment is connected. People assigned to the site can log in here. <a href=":hub">Open this site in User Access Hub →</a>', [':hub' => $result['hub_url']])
+        : $this->t('Connected. <a href=":hub">Give people access in User Access Hub →</a>', [':hub' => $result['hub_url']]));
     }
     catch (ConnectFailed $e) {
       $this->messenger()->addError($e->getMessage());

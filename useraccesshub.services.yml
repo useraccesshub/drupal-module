@@ -13,9 +13,13 @@ services:
     arguments: ['useraccesshub']
   useraccesshub.token_verifier:
     class: Drupal\useraccesshub\Jwt\TokenVerifier
-    arguments: ['@useraccesshub.connection', '@useraccesshub.key_set', '@keyvalue.expirable', '@datetime.time']
+    arguments: ['@useraccesshub.connection', '@useraccesshub.key_set', '@keyvalue.expirable', '@datetime.time', '@useraccesshub.origins']
   Drupal\useraccesshub\Jwt\TokenVerifier: '@useraccesshub.token_verifier'
   useraccesshub.connector:
     class: Drupal\useraccesshub\Connect\Connector
-    arguments: ['@useraccesshub.connection', '@config.factory', '@entity_type.manager', '@keyvalue.expirable', '@state', '@http_client', '@extension.list.module', '@datetime.time', '@logger.channel.useraccesshub']
+    arguments: ['@useraccesshub.connection', '@config.factory', '@entity_type.manager', '@keyvalue.expirable', '@state', '@http_client', '@extension.list.module', '@datetime.time', '@logger.channel.useraccesshub', '@useraccesshub.origins']
   Drupal\useraccesshub\Connect\Connector: '@useraccesshub.connector'
+  useraccesshub.origins:
+    class: Drupal\useraccesshub\Origins
+    arguments: ['@state']
+  Drupal\useraccesshub\Origins: '@useraccesshub.origins'

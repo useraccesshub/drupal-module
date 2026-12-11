@@ -14,6 +14,7 @@ use Drupal\Core\State\StateInterface;
 use Drupal\Core\Url;
 use Drupal\useraccesshub\Connection;
 use Drupal\useraccesshub\Jwt\Base64Url;
+use Drupal\useraccesshub\Origins;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
 use Psr\Log\LoggerInterface;
@@ -26,6 +27,10 @@ use Symfony\Component\HttpFoundation\Request;
  * who clicked, and gives the hub URL to send them to. finish() handles the
  * callback: the state is used once, the code is exchanged with the
  * verifier, and the site ID, issuer and keys URL are stored.
+ *
+ * A site that already has a site ID but is at an address the hub hasn't
+ * registered (a copy of the database or config) connects the same way,
+ * sending its site ID too: Connect this environment.
  */
 final class Connector {
 
@@ -59,7 +64,25 @@ final class Connector {
     private readonly ModuleExtensionList $moduleList,
     private readonly TimeInterface $time,
     private readonly LoggerInterface $logger,
+    private readonly Origins $origins,
   ) {}
+
+  /**
+   * This site's state at an address.
+   *
+   * @param string $origin
+   *   The address, as scheme://host[:port].
+   *
+   * @return string
+   *   not_connected, unregistered (connected, but not at this address) or
+   *   connected.
+   */
+  public function status(string $origin): string {
+    if (!$this->connection->isConnected()) {
+      return 'not_connected';
+    }
+    return $this->origins->isRegistered($origin) ? 'connected' : 'unregistered';
+  }
 
   /**
    * Starts connecting: the URL of the hub's approval page.
@@ -73,21 +96,27 @@ final class Connector {
     $state = Base64Url::encode(random_bytes(32));
     $verifier = Base64Url::encode(random_bytes(32));
     $now = $this->time->getCurrentTime();
+    $origin = $request->getSchemeAndHttpHost();
     $this->keyValue->get(self::COLLECTION)->setWithExpire($state, [
       'verifier' => $verifier,
       'uid' => (int) $user->id(),
+      'origin' => $origin,
       'started' => $now,
     ], self::LIFETIME);
     $this->state->set(self::STATE_PENDING, ['started' => $now, 'expires' => $now + self::LIFETIME, 'declined' => FALSE]);
 
     $query = [
-      'origin' => $request->getSchemeAndHttpHost(),
+      'origin' => $origin,
       'callback' => Url::fromRoute('useraccesshub.connect_callback')->toString(),
       'state' => $state,
       'code_challenge' => Base64Url::encode(hash('sha256', $verifier, TRUE)),
       'code_challenge_method' => 'S256',
       'name' => mb_substr((string) $this->configFactory->get('system.site')->get('name'), 0, 200),
     ];
+    // Connect this environment: the hub adds this address to the site.
+    if ($this->connection->isConnected()) {
+      $query['site'] = $this->connection->siteId();
+    }
     return $this->connection->wwwUrl() . '/connect?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
   }
 
@@ -99,8 +128,9 @@ final class Connector {
    * @param \Symfony\Component\HttpFoundation\Request $request
    *   The callback request: state, and code or error.
    *
-   * @return array{site: string, hub_url: string}
-   *   The site ID and the site's page in the hub.
+   * @return array{site: string, hub_url: string, environment: bool}
+   *   The site ID, the site's page in the hub, and whether this added an
+   *   environment to a site that was already connected.
    *
    * @throws \Drupal\useraccesshub\Connect\ConnectFailed
    */
@@ -124,11 +154,13 @@ final class Connector {
     }
 
     $result = $this->exchange($code, $started['verifier']);
+    $environment = $this->connection->siteId() === $result['site'];
     $this->configFactory->getEditable('useraccesshub.settings')
       ->set('site_id', $result['site'])
       ->set('issuer', $result['issuer'])
       ->set('keys_url', $result['keys_url'])
       ->save();
+    $this->origins->add($started['origin']);
     $this->state->delete(self::STATE_PENDING);
     $this->state->set(self::STATE_CONNECTED, [
       'environment' => $result['environment'],
@@ -137,8 +169,11 @@ final class Connector {
       'connected' => $this->time->getCurrentTime(),
       'notice' => TRUE,
     ]);
-    $this->logger->notice('Connected to User Access Hub as @site.', ['@site' => $result['site']]);
-    return ['site' => $result['site'], 'hub_url' => $result['hub_url']];
+    $this->logger->notice('Connected @origin to User Access Hub as @site.', [
+      '@origin' => $started['origin'],
+      '@site' => $result['site'],
+    ]);
+    return ['site' => $result['site'], 'hub_url' => $result['hub_url'], 'environment' => $environment];
   }
 
   /**

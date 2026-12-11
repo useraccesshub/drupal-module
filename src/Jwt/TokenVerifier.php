@@ -8,6 +8,7 @@ use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\KeyValueStore\KeyValueExpirableFactoryInterface;
 use Drupal\useraccesshub\Connection;
 use Drupal\useraccesshub\KeySet;
+use Drupal\useraccesshub\Origins;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -19,7 +20,8 @@ use Symfony\Component\HttpFoundation\Request;
  * signature checked with openssl_verify (no JWT library). A jti is
  * recorded only after the signature is good, so forged tokens can't fill
  * the replay store, and it's recorded atomically, so two web servers can't
- * both accept the same token.
+ * both accept the same token. The hub sends tokens only to registered
+ * environments, so a verified token's aud is recorded as one.
  */
 final class TokenVerifier {
 
@@ -54,6 +56,7 @@ final class TokenVerifier {
     private readonly KeySet $keySet,
     private readonly KeyValueExpirableFactoryInterface $keyValue,
     private readonly TimeInterface $time,
+    private readonly Origins $origins,
   ) {}
 
   /**
@@ -134,6 +137,7 @@ final class TokenVerifier {
     if (!$this->keyValue->get(self::JTI_COLLECTION)->setWithExpireIfNotExists($jti, $now, $keep)) {
       throw new InvalidToken('replayed', 'The token was already used.');
     }
+    $this->origins->add($audience);
     return $claims;
   }
 
