@@ -11,6 +11,7 @@ use Drupal\useraccesshub\Connection;
 use Drupal\useraccesshub\Jwt\InvalidToken;
 use Drupal\useraccesshub\Jwt\TokenVerifier;
 use Drupal\useraccesshub\ManagedRoles;
+use Drupal\useraccesshub\Packages;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -43,6 +44,7 @@ final class SpokeApiController extends ControllerBase {
     private readonly ManagedRoles $managedRoles,
     private readonly Checks $checks,
     private readonly Accounts $accounts,
+    private readonly Packages $packages,
     private readonly LoggerInterface $logger,
   ) {}
 
@@ -56,6 +58,7 @@ final class SpokeApiController extends ControllerBase {
       $container->get('useraccesshub.managed_roles'),
       $container->get('useraccesshub.checks'),
       $container->get('useraccesshub.accounts'),
+      $container->get('useraccesshub.packages'),
       $container->get('logger.channel.useraccesshub'),
     );
   }
@@ -105,6 +108,20 @@ final class SpokeApiController extends ControllerBase {
       }
       $this->checks->recordMessage('notification');
       return new JsonResponse(['received' => count($changes), 'applied' => $applied]);
+    });
+  }
+
+  /**
+   * The package report (§10): core, modules and themes with versions.
+   */
+  public function packages(Request $request): JsonResponse {
+    return $this->handle($request, 'packages', function (): JsonResponse {
+      $this->checks->recordMessage('package report');
+      return new JsonResponse([
+        'platform' => 'drupal',
+        'platform_version' => \Drupal::VERSION,
+        'packages' => $this->packages->report(),
+      ]);
     });
   }
 

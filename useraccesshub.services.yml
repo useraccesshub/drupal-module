@@ -47,3 +47,6 @@ services:
     arguments: ['@current_user', '@useraccesshub.accounts', '@config.factory', '@useraccesshub.sessions', '@messenger', '@datetime.time', '@logger.channel.useraccesshub']
     tags:
       - { name: event_subscriber }
+  useraccesshub.packages:
+    class: Drupal\useraccesshub\Packages
+    arguments: ['@module_handler', '@extension.list.module', '@theme_handler', '@extension.list.theme']

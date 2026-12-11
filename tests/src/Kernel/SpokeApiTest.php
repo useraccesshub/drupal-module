@@ -90,7 +90,8 @@ final class SpokeApiTest extends KernelTestBase {
     $roles = new ManagedRoles($c->get('config.factory'), $c->get('entity_type.manager'), $c->get('state'), $this->clock);
     $checks = new Checks($connection, $keySet, $c->get('useraccesshub.origins'), $c->get('state'), $this->clock, $c->get('date.formatter'), $c->get('string_translation'));
     $accounts = $c->get('useraccesshub.accounts');
-    $this->controller = new SpokeApiController($verifier, $connection, $roles, $checks, $accounts, new NullLogger());
+    $packages = $c->get('useraccesshub.packages');
+    $this->controller = new SpokeApiController($verifier, $connection, $roles, $checks, $accounts, $packages, new NullLogger());
   }
 
   /**
@@ -162,6 +163,24 @@ final class SpokeApiTest extends KernelTestBase {
       $response = $this->controller->notifications($this->request('notify', $bad));
       $this->assertSame(400, $response->getStatusCode());
     }
+  }
+
+  /**
+   * The package report.
+   */
+  public function testPackages(): void {
+    $response = $this->controller->packages($this->request('packages', '{}'));
+    $this->assertSame(200, $response->getStatusCode());
+    $report = $this->json($response);
+    $this->assertSame('drupal', $report['platform']);
+    $this->assertSame(\Drupal::VERSION, $report['platform_version']);
+    $core = $report['packages'][0];
+    $this->assertSame(['name' => 'drupal', 'type' => 'core', 'version' => \Drupal::VERSION, 'custom' => FALSE], array_diff_key($core, ['includes' => TRUE]));
+    $this->assertContains('system', $core['includes']);
+    $this->assertContains('user', $core['includes']);
+    $names = array_column($report['packages'], 'name');
+    $this->assertContains('useraccesshub', $names);
+    $this->assertSame('package report', $this->container->get('state')->get(Checks::STATE_LAST_MESSAGE)['type']);
   }
 
   /**
