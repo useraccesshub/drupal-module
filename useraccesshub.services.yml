@@ -11,3 +11,7 @@ services:
   logger.channel.useraccesshub:
     parent: logger.channel_base
     arguments: ['useraccesshub']
+  useraccesshub.token_verifier:
+    class: Drupal\useraccesshub\Jwt\TokenVerifier
+    arguments: ['@useraccesshub.connection', '@useraccesshub.key_set', '@keyvalue.expirable', '@datetime.time']
+  Drupal\useraccesshub\Jwt\TokenVerifier: '@useraccesshub.token_verifier'
