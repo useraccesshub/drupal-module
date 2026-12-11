@@ -10,6 +10,7 @@ declare(strict_types=1);
 use Drupal\Core\Routing\RouteMatchInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\user\RoleInterface;
+use Drupal\user\UserInterface;
 
 /**
  * Implements hook_help().
@@ -45,4 +46,11 @@ function useraccesshub_user_role_delete(RoleInterface $role): void {
   if (is_array($roles) && in_array($role->id(), $roles, TRUE)) {
     $config->set('roles', array_values(array_diff($roles, [$role->id()])))->save();
   }
+}
+
+/**
+ * Implements hook_ENTITY_TYPE_delete() for user.
+ */
+function useraccesshub_user_delete(UserInterface $account): void {
+  \Drupal::service('useraccesshub.accounts')->unlink((int) $account->id());
 }

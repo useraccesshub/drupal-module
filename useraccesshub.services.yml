@@ -31,3 +31,10 @@ services:
     class: Drupal\useraccesshub\ManagedRoles
     arguments: ['@config.factory', '@entity_type.manager', '@state', '@datetime.time']
   Drupal\useraccesshub\ManagedRoles: '@useraccesshub.managed_roles'
+  useraccesshub.accounts:
+    class: Drupal\useraccesshub\Accounts
+    arguments: ['@database', '@entity_type.manager', '@useraccesshub.managed_roles', '@password_generator', '@useraccesshub.sessions', '@datetime.time', '@logger.channel.useraccesshub']
+  Drupal\useraccesshub\Accounts: '@useraccesshub.accounts'
+  useraccesshub.sessions:
+    class: Drupal\useraccesshub\Sessions
+    arguments: ['@session_manager', '@?Drupal\Core\Session\UserSessionRepositoryInterface']

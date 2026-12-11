@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 use Drupal\Core\Hook\Attribute\LegacyRequirementsHook;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\useraccesshub\Accounts;
 use Drupal\useraccesshub\Connect\Connector;
 use Drupal\useraccesshub\Hook\Requirements;
 use Drupal\useraccesshub\Jwt\TokenVerifier;
@@ -42,6 +43,54 @@ function useraccesshub_requirements(string $phase): array {
     ];
   }
   return Requirements::check(TRUE);
+}
+
+/**
+ * Implements hook_schema().
+ *
+ * @phpstan-return array<string, array<string, mixed>>
+ */
+function useraccesshub_schema(): array {
+  return [
+    Accounts::TABLE => [
+      'description' => 'Accounts linked to User Access Hub users.',
+      'fields' => [
+        'uid' => [
+          'type' => 'int',
+          'unsigned' => TRUE,
+          'not null' => TRUE,
+          'description' => 'The account.',
+        ],
+        'sub' => [
+          'type' => 'varchar_ascii',
+          'length' => 64,
+          'not null' => TRUE,
+          'description' => 'The hub user ID (uahu_…).',
+        ],
+        'version' => [
+          'type' => 'int',
+          'not null' => TRUE,
+          'default' => 0,
+          'description' => 'The last change version applied.',
+        ],
+        'blocked' => [
+          'type' => 'int',
+          'size' => 'tiny',
+          'not null' => TRUE,
+          'default' => 0,
+          'description' => 'Whether the hub removed their access.',
+        ],
+        'linked' => [
+          'type' => 'int',
+          'not null' => TRUE,
+          'default' => 0,
+          'description' => 'When the account was linked.',
+        ],
+      ],
+      'primary key' => ['uid'],
+      'unique keys' => ['sub' => ['sub']],
+    ],
+  ];
 }
 
 /**
@@ -79,6 +128,11 @@ function useraccesshub_update_11301(): TranslatableMarkup {
   $redirect = is_string($redirect) ? '/' . ltrim(trim($redirect), '/') : '/user';
   $config->set('redirect', preg_match('#^/[^\s]*$#', $redirect) && $redirect !== '/' ? $redirect : '/user');
   $config->set('session_lifetime', 43200);
+  // The table of accounts linked to the hub.
+  $schema = \Drupal::database()->schema();
+  if (!$schema->tableExists(Accounts::TABLE)) {
+    $schema->createTable(Accounts::TABLE, useraccesshub_schema()[Accounts::TABLE]);
+  }
   $config->save();
   // The permission was renamed.
   foreach (Role::loadMultiple() as $role) {
