@@ -1,11 +1,31 @@
-# PHPStan for the 3.3 line: level 6, analysed as PHP 8.3, the lowest PHP the
+# PHPStan for the 3.2 line: level 6, analysed as PHP 8.1, the lowest PHP the
 # line supports. drupal.org's CI picks this file up; locally, run it from a
-# Drupal 11 or 12 test site with phpstan/phpstan and mglaman/phpstan-drupal
-# (see useraccesshub-ops/local-sites).
+# Drupal 10 test site with phpstan/phpstan and mglaman/phpstan-drupal (see
+# useraccesshub-ops/local-sites).
 parameters:
   level: 6
-  phpVersion: 80300
+  phpVersion: 80100
   paths:
     - .
   excludePaths:
     - vendor (?)
+    # Only Drupal 11.2 and later load these (install requirements, and the
+    # command for Drupal 11.4's dr); the 3.3 line analyses them.
+    - src/Install
+    - src/Command
+  # One code base for Drupal 10.0 to 11: the ignores for APIs deprecated in
+  # later cores don't match on earlier ones.
+  reportUnmatchedIgnoredErrors: false
+  ignoreErrors:
+    # Attributes for later cores (hooks, views plugins, the console command)
+    # and for PHPUnit 10: on cores without them they're inert metadata, and
+    # the annotations next to them do the work.
+    - identifier: attribute.notFound
+    # Drupal 11.2's RequirementSeverity, used only when enum_exists() says so.
+    -
+      identifier: class.notFound
+      path: src/Hook/Requirements.php
+    # Docblocks Drupal 10.0 and 10.1 had narrower than later cores, for
+    # arguments that work on every core.
+    - '#^Parameter \#2 \$value of method .*::condition\(\) expects .*, int given\.$#'
+    - '#^Parameter \#2 \$message of method .*::setErrorByName\(\) expects string, .*TranslatableMarkup given\.$#'

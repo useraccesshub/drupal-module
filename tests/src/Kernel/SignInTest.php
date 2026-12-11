@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\useraccesshub\Kernel;
 
 use Drupal\KernelTests\KernelTestBase;
-use Drupal\Tests\useraccesshub\FakeTime;
+use Drupal\Tests\useraccesshub\Traits\FakeTime;
 use Drupal\useraccesshub\Accounts;
 use Drupal\useraccesshub\Connection;
 use Drupal\useraccesshub\Jwt\Base64Url;
@@ -27,6 +27,8 @@ use Symfony\Component\HttpFoundation\Request;
 
 /**
  * Signing in through the hub: start, state cookie, token, changes.
+ *
+ * @group useraccesshub
  */
 #[CoversClass(SignIn::class)]
 #[Group('useraccesshub')]

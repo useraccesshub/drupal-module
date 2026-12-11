@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\useraccesshub\Functional;
 
-use Drupal\Tests\useraccesshub\FakeHub;
+use Drupal\Core\Url;
+use Drupal\Tests\useraccesshub\Traits\FakeHub;
 use Drupal\useraccesshub\SignIn;
 use Drupal\user\OneTimeAuthentication;
 use Drupal\user\UserInterface;
@@ -13,6 +14,8 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Logging in through the hub, over HTTP, with the fake hub.
+ *
+ * @group useraccesshub
  */
 #[Group('useraccesshub')]
 #[RunTestsInSeparateProcesses]
@@ -79,10 +82,11 @@ final class SignInTest extends HubTestBase {
   public function testSessions(): void {
     [$state, $nonce] = $this->start('/user');
     $this->post($state, $this->hub->sso($this->origin(), self::SITE, $nonce, $this->jo()));
-    // Setting a password ends the account's other sessions: the browser is
-    // logged out.
+    // Setting a password ends the account's other sessions on later cores;
+    // Drupal 10's don't, so the browser starts afresh either way.
     $account = $this->account();
     $account->setPassword('known-password')->save();
+    $this->getSession()->reset();
 
     $this->drupalGet('user/login');
     $this->submitForm(['name' => 'Jo Bloggs', 'pass' => 'known-password'], 'Log in');
@@ -163,8 +167,16 @@ final class SignInTest extends HubTestBase {
     if (class_exists(OneTimeAuthentication::class)) {
       return $this->container->get(OneTimeAuthentication::class)->generateOneTimeLoginUrl($account, [], TRUE)->toString();
     }
-    // @phpstan-ignore function.deprecated (Drupal 11.0 to 11.3.)
-    return user_pass_reset_url($account) . '/login';
+    // Stamped now: user_pass_reset_url() uses this process's request time,
+    // which is older than the hub login, and Drupal 10 refuses links from
+    // before the last login.
+    $timestamp = time();
+    return Url::fromRoute('user.reset.login', [
+      'uid' => $account->id(),
+      'timestamp' => $timestamp,
+      // @phpstan-ignore function.deprecated (Drupal 10.0 to 11.3.)
+      'hash' => user_pass_rehash($account, $timestamp),
+    ], ['absolute' => TRUE])->toString();
   }
 
   /**

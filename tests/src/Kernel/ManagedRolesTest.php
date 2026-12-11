@@ -16,6 +16,8 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * The managed roles: the list, the ceiling and the tab.
+ *
+ * @group useraccesshub
  */
 #[CoversClass(ManagedRoles::class)]
 #[CoversClass(RolesForm::class)]

@@ -18,6 +18,8 @@ use Psr\Log\AbstractLogger;
 
 /**
  * The useraccesshub log: settings changes, refusals, blocks and unblocks.
+ *
+ * @group useraccesshub
  */
 #[CoversClass(SettingsLog::class)]
 #[Group('useraccesshub')]

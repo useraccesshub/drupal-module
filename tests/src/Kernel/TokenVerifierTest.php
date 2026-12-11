@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\useraccesshub\Kernel;
 
 use Drupal\KernelTests\KernelTestBase;
-use Drupal\Tests\useraccesshub\FakeTime;
+use Drupal\Tests\useraccesshub\Traits\FakeTime;
 use Drupal\useraccesshub\Connection;
 use Drupal\useraccesshub\Jwt\Base64Url;
 use Drupal\useraccesshub\Jwt\InvalidToken;
@@ -24,6 +24,8 @@ use Symfony\Component\HttpFoundation\Request;
 
 /**
  * Every way a hub token can be refused, and the one way it's accepted.
+ *
+ * @group useraccesshub
  */
 #[CoversClass(TokenVerifier::class)]
 #[Group('useraccesshub')]

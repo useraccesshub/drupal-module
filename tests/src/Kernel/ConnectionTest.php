@@ -13,6 +13,8 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Where the hub is, from config and settings.php constants.
+ *
+ * @group useraccesshub
  */
 #[CoversClass(Connection::class)]
 #[Group('useraccesshub')]

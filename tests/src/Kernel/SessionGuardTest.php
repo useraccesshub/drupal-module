@@ -8,7 +8,7 @@ use Drupal\Core\Form\FormState;
 use Drupal\Core\Test\AssertMailTrait;
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\Tests\user\Traits\UserCreationTrait;
-use Drupal\Tests\useraccesshub\FakeTime;
+use Drupal\Tests\useraccesshub\Traits\FakeTime;
 use Drupal\useraccesshub\Accounts;
 use Drupal\useraccesshub\EventSubscriber\SessionGuard;
 use Drupal\useraccesshub\SignIn;
@@ -27,6 +27,8 @@ use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 /**
  * Linked accounts only use sessions the hub made.
+ *
+ * @group useraccesshub
  */
 #[CoversClass(SessionGuard::class)]
 #[Group('useraccesshub')]

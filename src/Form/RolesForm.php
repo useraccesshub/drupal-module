@@ -4,11 +4,8 @@ declare(strict_types=1);
 
 namespace Drupal\useraccesshub\Form;
 
-use Drupal\Core\Config\ConfigFactoryInterface;
-use Drupal\Core\Config\TypedConfigManagerInterface;
 use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\Core\Form\ConfigFormBase;
-use Drupal\Core\Form\ConfigTarget;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
 use Drupal\useraccesshub\ManagedRoles;
@@ -19,25 +16,27 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  */
 final class RolesForm extends ConfigFormBase {
 
-  public function __construct(
-    ConfigFactoryInterface $config_factory,
-    TypedConfigManagerInterface $typed_config_manager,
-    protected ManagedRoles $managedRoles,
-    protected DateFormatterInterface $dateFormatter,
-  ) {
-    parent::__construct($config_factory, $typed_config_manager);
-  }
+  /**
+   * The managed roles.
+   */
+  protected ManagedRoles $managedRoles;
+
+  /**
+   * The date formatter.
+   */
+  protected DateFormatterInterface $dateFormatter;
 
   /**
    * {@inheritdoc}
+   *
+   * ConfigFormBase's constructor gained an argument in Drupal 10.2, so the
+   * parent builds the form and the services are set after.
    */
   public static function create(ContainerInterface $container): static {
-    return new static(
-      $container->get('config.factory'),
-      $container->get('config.typed'),
-      $container->get('useraccesshub.managed_roles'),
-      $container->get('date.formatter'),
-    );
+    $form = parent::create($container);
+    $form->managedRoles = $container->get('useraccesshub.managed_roles');
+    $form->dateFormatter = $container->get('date.formatter');
+    return $form;
   }
 
   /**
@@ -78,7 +77,7 @@ final class RolesForm extends ConfigFormBase {
       '#type' => 'checkboxes',
       '#title' => $this->t('Roles the hub may give'),
       '#options' => $options,
-      '#config_target' => new ConfigTarget('useraccesshub.settings', 'roles', toConfig: [self::class, 'toConfig']),
+      '#default_value' => $this->config('useraccesshub.settings')->get('roles'),
       '#field_prefix' => '<p>' . $this->t('Check what each role can do on <a href=":permissions">Permissions</a> before ticking it. Anyone given a role that can administer users, roles or permissions can change this list and give themselves more.', [
         ':permissions' => Url::fromRoute('user.admin_permissions')->toString(),
       ]) . '</p>',
@@ -94,6 +93,21 @@ final class RolesForm extends ConfigFormBase {
       ]);
     }
     return parent::buildForm($form, $form_state);
+  }
+
+  /**
+   * {@inheritdoc}
+   *
+   * Drupal 10.0 and 10.1 have no #config_target, so the form saves itself.
+   *
+   * @phpstan-param array<mixed> $form
+   */
+  public function submitForm(array &$form, FormStateInterface $form_state): void {
+    $roles = $form_state->getValue('roles');
+    $this->config('useraccesshub.settings')
+      ->set('roles', self::toConfig(is_array($roles) ? $roles : []))
+      ->save();
+    parent::submitForm($form, $form_state);
   }
 
   /**

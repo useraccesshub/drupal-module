@@ -15,6 +15,10 @@ use Drupal\useraccesshub\Accounts;
  *
  * Added to the People list at runtime (useraccesshub_views_pre_view), so a
  * site's customised view isn't altered.
+ *
+ * The annotation is for Drupal 10.0 to 10.2, the attribute for later cores.
+ *
+ * @ViewsFilter("useraccesshub_status")
  */
 #[ViewsFilter('useraccesshub_status')]
 final class HubStatus extends InOperator {

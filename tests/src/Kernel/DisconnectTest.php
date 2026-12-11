@@ -20,6 +20,8 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Disconnecting, and what happens to the linked accounts.
+ *
+ * @group useraccesshub
  */
 #[CoversClass(Disconnect::class)]
 #[CoversClass(DisconnectForm::class)]
@@ -54,6 +56,10 @@ final class DisconnectTest extends KernelTestBase {
     $this->installEntitySchema('user');
     $this->installSchema('useraccesshub', [Accounts::TABLE]);
     $this->installSchema('user', ['users_data']);
+    // Batches took their IDs from the sequences table before Drupal 10.1.
+    if (version_compare(\Drupal::VERSION, '10.1', '<')) {
+      $this->installSchema('system', ['sequences']);
+    }
     $this->installConfig(['system', 'user', 'useraccesshub']);
     $this->createUser([], 'admin');
     Role::create(['id' => 'editor', 'label' => 'Editor'])->save();

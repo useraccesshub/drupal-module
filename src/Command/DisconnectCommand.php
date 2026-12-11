@@ -28,7 +28,7 @@ final class DisconnectCommand {
 
   use StringTranslationTrait;
 
-  public const string NAME = 'uah:disconnect';
+  public const NAME = 'uah:disconnect';
 
   public function __construct(
     private readonly Disconnect $disconnect,

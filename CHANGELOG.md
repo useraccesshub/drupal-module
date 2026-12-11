@@ -1,5 +1,10 @@
 # Changelog
 
+## User Access Hub 3.2.0, unreleased
+
+- The 3.2 line: the same as 3.3.0 for Drupal 10 and 11, on PHP 8.1 or later.
+- The settings forms save themselves (no `#config_target` before Drupal 10.2), and the views filter has an annotation for Drupal 10.0 to 10.2.
+
 ## User Access Hub 3.3.0, unreleased
 
 - The 3.3 line: User Access Hub's version 2 protocol for Drupal 11 and 12, on PHP 8.3 or later.

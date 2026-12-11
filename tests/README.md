@@ -26,9 +26,13 @@ to that host without the network:
 - the connect exchange at `/v1/connect/exchange`, which accepts one code
   with the PKCE challenge the site sent.
 
-`FakeHub` makes an RSA key for each test and signs what the hub signs:
+`Traits/FakeHub` makes an RSA key for each test and signs what the hub signs:
 SSO tokens and hub-to-site requests. A token from another `FakeHub`
 stands in for a forgery.
+
+Shared helpers (`FakeHub`, `FakeTime`) live in `tests/src/Traits`: before
+Drupal 10.3, core's test bootstrap registers only the suite folders and
+`Traits` for a module's tests.
 
 ## Static analysis
 

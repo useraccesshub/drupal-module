@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\useraccesshub\Kernel;
 
 use Drupal\KernelTests\KernelTestBase;
-use Drupal\Tests\useraccesshub\FakeTime;
+use Drupal\Tests\useraccesshub\Traits\FakeTime;
 use Drupal\useraccesshub\Checks;
 use Drupal\useraccesshub\Connect\Connector;
 use Drupal\useraccesshub\Connection;
@@ -25,6 +25,8 @@ use Psr\Log\NullLogger;
 
 /**
  * The connection's checks.
+ *
+ * @group useraccesshub
  */
 #[CoversClass(Checks::class)]
 #[Group('useraccesshub')]

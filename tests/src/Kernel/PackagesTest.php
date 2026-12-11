@@ -12,6 +12,8 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Packages grouped by project, custom code marked.
+ *
+ * @group useraccesshub
  */
 #[CoversClass(Packages::class)]
 #[Group('useraccesshub')]

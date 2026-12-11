@@ -129,6 +129,11 @@ final class Requirements {
     if (enum_exists(RequirementSeverity::class)) {
       return constant(RequirementSeverity::class . '::' . $level);
     }
+    // Drupal 10 defines the constants in install.inc, which isn't loaded on
+    // every request.
+    if (!defined('REQUIREMENT_OK')) {
+      require_once DRUPAL_ROOT . '/core/includes/install.inc';
+    }
     return constant('REQUIREMENT_' . strtoupper($level));
   }
 

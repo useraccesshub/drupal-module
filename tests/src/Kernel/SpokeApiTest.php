@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\useraccesshub\Kernel;
 
 use Drupal\KernelTests\KernelTestBase;
-use Drupal\Tests\useraccesshub\FakeTime;
+use Drupal\Tests\useraccesshub\Traits\FakeTime;
 use Drupal\useraccesshub\Accounts;
 use Drupal\useraccesshub\Checks;
 use Drupal\useraccesshub\Connection;
@@ -28,6 +28,8 @@ use Symfony\Component\HttpFoundation\Request;
 
 /**
  * The hub's signed requests: verify and roles.
+ *
+ * @group useraccesshub
  */
 #[CoversClass(SpokeApiController::class)]
 #[Group('useraccesshub')]
@@ -139,11 +141,12 @@ final class SpokeApiTest extends KernelTestBase {
       'roles' => [],
       'version' => 1,
     ]);
-    $body = (string) json_encode(['changes' => [
+    $changes = [
       ['sub' => 'uahu_0000000000000000000000000j', 'version' => 1, 'roles' => []],
       ['sub' => 'uahu_000000000000000000000000sa', 'version' => 2, 'roles' => ['editor', 'author']],
       ['sub' => 'uahu_00000000000000000000000000', 'version' => 9, 'blocked' => TRUE],
-    ]]);
+    ];
+    $body = (string) json_encode(['changes' => $changes]);
     $response = $this->controller->notifications($this->request('notify', $body));
     $this->assertSame(200, $response->getStatusCode());
     $this->assertSame(['received' => 3, 'applied' => 1], $this->json($response));

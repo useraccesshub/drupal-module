@@ -14,6 +14,8 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * The Login tab.
+ *
+ * @group useraccesshub
  */
 #[CoversClass(LoginForm::class)]
 #[Group('useraccesshub')]

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Drupal\useraccesshub\Form;
 
 use Drupal\Core\Form\ConfigFormBase;
-use Drupal\Core\Form\ConfigTarget;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
 
@@ -18,6 +17,11 @@ final class LoginForm extends ConfigFormBase {
    * Longest login session choices, in seconds.
    */
   public const LIFETIMES = [3600, 14400, 28800, 43200, 86400, 259200, 604800];
+
+  /**
+   * After logging in, go to: a path on this site (as the config schema).
+   */
+  public const REDIRECT_PATTERN = '#^/(?![/\\\\])[^\\s]*$#';
 
   /**
    * {@inheritdoc}
@@ -54,17 +58,13 @@ final class LoginForm extends ConfigFormBase {
       '#type' => 'select',
       '#title' => $this->t('Longest login session'),
       '#options' => $options,
-      '#config_target' => new ConfigTarget(
-        'useraccesshub.settings',
-        'session_lifetime',
-        toConfig: [self::class, 'toSeconds'],
-      ),
+      '#default_value' => $this->config('useraccesshub.settings')->get('session_lifetime'),
       '#description' => $this->t("People are logged out after this and log in through the hub again. It's also the longest someone removed in the hub could stay logged in if the hub can't reach this site."),
     ];
     $form['hub']['redirect'] = [
       '#type' => 'textfield',
       '#title' => $this->t('After logging in, go to'),
-      '#config_target' => 'useraccesshub.settings:redirect',
+      '#default_value' => $this->config('useraccesshub.settings')->get('redirect'),
       '#required' => TRUE,
       '#size' => 40,
       '#maxlength' => 255,
@@ -109,10 +109,34 @@ final class LoginForm extends ConfigFormBase {
   }
 
   /**
-   * The select's value as an integer, for config.
+   * {@inheritdoc}
+   *
+   * Drupal 10.0 and 10.1 have no #config_target, so the form checks what
+   * the config schema's constraints say itself.
+   *
+   * @phpstan-param array<mixed> $form
    */
-  public static function toSeconds(int|string $value): int {
-    return (int) $value;
+  public function validateForm(array &$form, FormStateInterface $form_state): void {
+    if (!in_array((int) $form_state->getValue('session_lifetime'), self::LIFETIMES, TRUE)) {
+      $form_state->setErrorByName('session_lifetime', $this->t('Choose one of the session lengths listed.'));
+    }
+    if (!preg_match(self::REDIRECT_PATTERN, (string) $form_state->getValue('redirect'))) {
+      $form_state->setErrorByName('redirect', $this->t('A path on this site, starting with a single /, like /user.'));
+    }
+    parent::validateForm($form, $form_state);
+  }
+
+  /**
+   * {@inheritdoc}
+   *
+   * @phpstan-param array<mixed> $form
+   */
+  public function submitForm(array &$form, FormStateInterface $form_state): void {
+    $this->config('useraccesshub.settings')
+      ->set('session_lifetime', (int) $form_state->getValue('session_lifetime'))
+      ->set('redirect', trim((string) $form_state->getValue('redirect')))
+      ->save();
+    parent::submitForm($form, $form_state);
   }
 
 }

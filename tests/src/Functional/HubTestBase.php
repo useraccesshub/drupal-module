@@ -7,7 +7,7 @@ namespace Drupal\Tests\useraccesshub\Functional;
 use Behat\Mink\Driver\BrowserKitDriver;
 use Drupal\Tests\BrowserTestBase;
 use Drupal\Tests\DrupalTestBrowser;
-use Drupal\Tests\useraccesshub\FakeHub;
+use Drupal\Tests\useraccesshub\Traits\FakeHub;
 use Drupal\user\Entity\Role;
 
 /**
