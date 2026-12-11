@@ -1,0 +1,6 @@
+services:
+  useraccesshub_test.fake_hub:
+    class: Drupal\useraccesshub_test\FakeHubMiddleware
+    arguments: ['@state']
+    tags:
+      - { name: http_client_middleware }

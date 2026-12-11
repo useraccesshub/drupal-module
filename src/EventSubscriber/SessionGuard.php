@@ -6,7 +6,6 @@ namespace Drupal\useraccesshub\EventSubscriber;
 
 use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
-use Drupal\Core\Messenger\MessengerInterface;
 use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
@@ -30,6 +29,9 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * Anything else, such as a session from before the account was linked or
  * one made by another login module, is logged out. Session-less logins
  * (Basic Auth, tokens) are refused for linked accounts.
+ *
+ * The login page says why, from ?useraccesshub= (see message()): a
+ * message in the session would be lost with the session the logout ends.
  */
 final class SessionGuard implements EventSubscriberInterface {
 
@@ -55,7 +57,6 @@ final class SessionGuard implements EventSubscriberInterface {
     private readonly Accounts $accounts,
     private readonly ConfigFactoryInterface $configFactory,
     private readonly Sessions $sessions,
-    private readonly MessengerInterface $messenger,
     private readonly TimeInterface $time,
     private readonly LoggerInterface $logger,
   ) {}
@@ -99,15 +100,32 @@ final class SessionGuard implements EventSubscriberInterface {
     }
     $this->logger->notice('Logged out @name: @problem', [
       '@name' => $this->currentUser->getAccountName(),
-      '@problem' => $problem,
+      '@problem' => (string) self::message($problem),
     ]);
     $this->sessions->logout();
     if (in_array($route, self::SIGN_IN_ROUTES, TRUE)) {
       return;
     }
-    $this->messenger->addWarning($problem);
-    $options = $request->isMethod('GET') ? ['query' => ['destination' => $request->getRequestUri()]] : [];
-    $event->setResponse(new RedirectResponse(Url::fromRoute('user.login', [], $options)->toString()));
+    $query = ['useraccesshub' => $problem];
+    if ($request->isMethod('GET')) {
+      $query['destination'] = $request->getRequestUri();
+    }
+    $event->setResponse(new RedirectResponse(Url::fromRoute('user.login', [], ['query' => $query])->toString()));
+  }
+
+  /**
+   * Why a session was ended, for the login page.
+   *
+   * @param string $problem
+   *   The reason: ended, break_glass or not_hub.
+   */
+  public static function message(string $problem): ?TranslatableMarkup {
+    return match ($problem) {
+      'ended' => new TranslatableMarkup('Your login session ended. Log in with User Access Hub again.'),
+      'break_glass' => new TranslatableMarkup('Your one-time login session ended after an hour.'),
+      'not_hub' => new TranslatableMarkup('This account logs in through User Access Hub, so you were logged out. Use Log in with User Access Hub.'),
+      default => NULL,
+    };
   }
 
   /**
@@ -118,21 +136,17 @@ final class SessionGuard implements EventSubscriberInterface {
    * @param string $sub
    *   The account's hub user.
    */
-  private function problem(mixed $mark, string $sub): ?TranslatableMarkup {
+  private function problem(mixed $mark, string $sub): ?string {
     $now = $this->time->getCurrentTime();
     if (is_array($mark) && is_int($mark['sso'] ?? NULL) && ($mark['sub'] ?? NULL) === $sub) {
       $lifetime = $this->configFactory->get('useraccesshub.settings')->get('session_lifetime');
       $lifetime = is_int($lifetime) && $lifetime > 0 ? $lifetime : 43200;
-      return $now - $mark['sso'] > $lifetime
-        ? $this->t('Your login session ended. Log in with User Access Hub again.')
-        : NULL;
+      return $now - $mark['sso'] > $lifetime ? 'ended' : NULL;
     }
     if (is_array($mark) && is_int($mark['break_glass'] ?? NULL)) {
-      return $now - $mark['break_glass'] > self::BREAK_GLASS_LIFETIME
-        ? $this->t('Your one-time login session ended after an hour.')
-        : NULL;
+      return $now - $mark['break_glass'] > self::BREAK_GLASS_LIFETIME ? 'break_glass' : NULL;
     }
-    return $this->t('This account logs in through User Access Hub, so you were logged out. Use Log in with User Access Hub.');
+    return 'not_hub';
   }
 
 }

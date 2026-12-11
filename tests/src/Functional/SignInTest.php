@@ -1,0 +1,190 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\Tests\useraccesshub\Functional;
+
+use Drupal\Tests\useraccesshub\FakeHub;
+use Drupal\useraccesshub\SignIn;
+use Drupal\user\OneTimeAuthentication;
+use Drupal\user\UserInterface;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+
+/**
+ * Logging in through the hub, over HTTP, with the fake hub.
+ */
+#[Group('useraccesshub')]
+#[RunTestsInSeparateProcesses]
+final class SignInTest extends HubTestBase {
+
+  private const JO = 'uahu_01jzzzzzzzzzzzzzzzzzzzzzjo';
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function setUp(): void {
+    parent::setUp();
+    $this->connect();
+  }
+
+  /**
+   * The button, the hub's POST, the account, its form; replays refused.
+   */
+  public function testLogin(): void {
+    $this->drupalGet('user/login');
+    $this->assertSession()->linkExists('Log in with User Access Hub');
+
+    [$state, $nonce] = $this->start('/user');
+    $token = $this->hub->sso($this->origin(), self::SITE, $nonce, $this->jo());
+    $this->post($state, $token);
+    $this->assertSession()->addressEquals('user/' . $this->account()->id());
+    $this->assertSession()->pageTextContains('Jo Bloggs');
+
+    $account = $this->account();
+    $this->assertTrue($account->hasRole('editor'));
+    $this->assertFalse($account->hasRole('support'), 'Only managed roles.');
+    $this->drupalGet('user/' . $account->id() . '/edit');
+    $this->assertSession()->pageTextContains('This account logs in through User Access Hub.');
+    $this->assertSession()->fieldNotExists('pass[pass1]');
+    $this->assertContains('Logged in Jo Bloggs (uid ' . $account->id() . ') through User Access Hub.', $this->logged());
+
+    // The same token in a new attempt, which has a new nonce.
+    $this->drupalLogout();
+    [$state] = $this->start('/user');
+    $this->post($state, $token);
+    $this->assertSession()->pageTextContains("You weren't logged in.");
+    $this->assertStringContainsString("Refused a login from User Access Hub (claim_mismatch): The token's nonce doesn't match.", implode("\n", $this->logged()));
+  }
+
+  /**
+   * A token not signed by the hub, or without the start's cookie.
+   */
+  public function testRefused(): void {
+    [$state, $nonce] = $this->start('/user');
+    $this->post($state, (new FakeHub())->sso($this->origin(), self::SITE, $nonce, $this->jo()));
+    $this->assertSession()->pageTextContains("You weren't logged in. The login from User Access Hub couldn't be checked.");
+
+    [$state, $nonce] = $this->start('/user');
+    $jar = $this->browser()->getCookieJar();
+    $jar->expire(SignIn::COOKIE, SignIn::SSO_PATH);
+    $jar->expire(SignIn::COOKIE, '/');
+    $this->post($state, $this->hub->sso($this->origin(), self::SITE, $nonce, $this->jo()), FALSE);
+    $this->assertSession()->pageTextContains('The login took too long, or was started in another browser.');
+  }
+
+  /**
+   * Linked accounts: no password login; break-glass for an hour; expiry.
+   */
+  public function testSessions(): void {
+    [$state, $nonce] = $this->start('/user');
+    $this->post($state, $this->hub->sso($this->origin(), self::SITE, $nonce, $this->jo()));
+    // Setting a password ends the account's other sessions: the browser is
+    // logged out.
+    $account = $this->account();
+    $account->setPassword('known-password')->save();
+
+    $this->drupalGet('user/login');
+    $this->submitForm(['name' => 'Jo Bloggs', 'pass' => 'known-password'], 'Log in');
+    $this->assertSession()->pageTextContains('This account logs in through User Access Hub.');
+
+    // A one-time login link (drush uli) works, for an hour.
+    $this->drupalGet($this->oneTimeLoginUrl($account));
+    $this->assertSession()->addressMatches('#/user/' . $account->id() . '/edit#');
+    $this->assertStringContainsString('Break-glass login: Jo Bloggs', implode("\n", $this->logged()));
+    $this->ageSession((int) $account->id(), 'break_glass', 3601);
+    $this->drupalGet('user/' . $account->id());
+    $this->assertSession()->pageTextContains('Your one-time login session ended after an hour.');
+    $this->assertSession()->addressMatches('#/user/login#');
+
+    // A hub session ends after the Login tab's longest session.
+    [$state, $nonce] = $this->start('/user');
+    $this->post($state, $this->hub->sso($this->origin(), self::SITE, $nonce, ['version' => 2] + $this->jo()));
+    $this->ageSession((int) $account->id(), 'sso', 43201);
+    $this->drupalGet('user/' . $account->id());
+    $this->assertSession()->pageTextContains('Your login session ended. Log in with User Access Hub again.');
+  }
+
+  /**
+   * Starts a login at /spoke/login; returns the state and nonce.
+   *
+   * @return array{0: string, 1: string}
+   *   The state and nonce sent to the hub.
+   */
+  private function start(string $returnTo): array {
+    $this->followRedirects(FALSE);
+    $this->drupalGet('spoke/login', ['query' => ['return_to' => $returnTo]]);
+    $query = $this->locationQuery(FakeHub::WWW . '/sso?');
+    $this->assertSame(self::SITE, $query['site']);
+    $this->assertSame($returnTo, $query['return_to']);
+    $cookie = strtolower((string) $this->getSession()->getResponseHeader('Set-Cookie'));
+    $this->assertStringContainsString(strtolower(SignIn::COOKIE . '=' . $query['state']), $cookie);
+    foreach (['secure', 'httponly', 'samesite=none', 'path=/spoke/sso'] as $attribute) {
+      $this->assertStringContainsString($attribute, $cookie);
+    }
+    $this->followRedirects(TRUE);
+    return [$query['state'], $query['nonce']];
+  }
+
+  /**
+   * Posts the hub's form to /spoke/sso, as the browser does.
+   *
+   * The state cookie is Secure, and tests run over HTTP, so it's set here
+   * as the browser would send it.
+   */
+  private function post(string $state, string $token, bool $cookie = TRUE): void {
+    if ($cookie) {
+      $this->getSession()->setCookie(SignIn::COOKIE, $state);
+    }
+    $this->browser()->request('POST', $this->buildUrl('spoke/sso'), ['state' => $state, 'token' => $token]);
+  }
+
+  /**
+   * Jo, as the hub describes them.
+   *
+   * @return array<string, mixed>
+   *   The claims.
+   */
+  private function jo(): array {
+    return [
+      'sub' => self::JO,
+      'email' => 'jo@example.com',
+      'name' => 'Jo Bloggs',
+      'roles' => ['editor', 'support'],
+      'version' => 1,
+    ];
+  }
+
+  /**
+   * A one-time login link that logs in straight away, as drush uli makes.
+   */
+  private function oneTimeLoginUrl(UserInterface $account): string {
+    // OneTimeAuthentication replaces user_pass_reset_url() from Drupal 11.4.
+    if (class_exists(OneTimeAuthentication::class)) {
+      return $this->container->get(OneTimeAuthentication::class)->generateOneTimeLoginUrl($account, [], TRUE)->toString();
+    }
+    // @phpstan-ignore function.deprecated (Drupal 11.0 to 11.3.)
+    return user_pass_reset_url($account) . '/login';
+  }
+
+  /**
+   * Jo's account.
+   */
+  private function account(): UserInterface {
+    $account = $this->container->get('useraccesshub.accounts')->find(self::JO);
+    $this->assertInstanceOf(UserInterface::class, $account);
+    return $account;
+  }
+
+  /**
+   * Makes the hub's mark on an account's sessions older.
+   */
+  private function ageSession(int $uid, string $mark, int $seconds): void {
+    $database = $this->container->get('database');
+    foreach ($database->select('sessions', 's')->fields('s', ['sid', 'session'])->condition('uid', $uid)->execute() ?? [] as $row) {
+      $session = (string) preg_replace_callback('/s:' . strlen($mark) . ':"' . $mark . '";i:(\d+);/', fn (array $m): string => 's:' . strlen($mark) . ':"' . $mark . '";i:' . ((int) $m[1] - $seconds) . ';', (string) $row->session);
+      $database->update('sessions')->fields(['session' => $session])->condition('sid', $row->sid)->execute();
+    }
+  }
+
+}

@@ -12,6 +12,7 @@ use Drupal\Core\Routing\RouteMatchInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\Core\StringTranslation\TranslationInterface;
 use Drupal\Core\Url;
+use Drupal\useraccesshub\EventSubscriber\SessionGuard;
 use Drupal\user\UserInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 
@@ -53,8 +54,20 @@ final class UserForms {
   public function loginForm(array &$form): void {
     $cache = (new CacheableMetadata())
       ->addCacheTags(['config:useraccesshub.settings', Origins::CACHE_TAG])
-      ->addCacheContexts(['url.site', 'url.path', 'url.query_args:destination']);
+      ->addCacheContexts(['url.site', 'url.path', 'url.query_args:destination', 'url.query_args:useraccesshub']);
     $request = $this->requestStack->getCurrentRequest();
+    // Why the session guard logged someone out.
+    $ended = $request?->query->get('useraccesshub');
+    $message = is_string($ended) ? SessionGuard::message($ended) : NULL;
+    if ($message !== NULL) {
+      $form['useraccesshub_ended'] = [
+        '#type' => 'html_tag',
+        '#tag' => 'div',
+        '#weight' => -200,
+        '#attributes' => ['class' => ['messages', 'messages--warning'], 'role' => 'alert'],
+        '#value' => $message,
+      ];
+    }
     if ($request === NULL || !$this->connection->isConnected() || !$this->origins->isRegistered($request->getSchemeAndHttpHost())) {
       $cache->applyTo($form);
       return;

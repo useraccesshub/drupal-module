@@ -1,0 +1,8 @@
+name: 'User Access Hub test: fake hub'
+type: module
+description: 'Answers the hub requests the module makes, in-process, for functional tests.'
+package: Testing
+core_version_requirement: ^11 || ^12
+hidden: true
+dependencies:
+  - useraccesshub:useraccesshub

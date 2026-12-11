@@ -88,9 +88,9 @@ final class SessionGuardTest extends KernelTestBase {
     $this->clock->now += 1;
     $event = $this->guard($this->linked, $mark);
     $this->assertInstanceOf(RedirectResponse::class, $event->getResponse());
-    $this->assertStringContainsString('/user/login?destination=', $event->getResponse()->headers->get('Location') ?? '');
+    $this->assertStringContainsString('/user/login?useraccesshub=ended&destination=', $event->getResponse()->headers->get('Location') ?? '');
     $this->assertTrue($this->container->get('current_user')->isAnonymous(), 'Logged out.');
-    $this->assertStringContainsString('session ended', (string) $this->container->get('messenger')->messagesByType('warning')[0]);
+    $this->assertStringContainsString('useraccesshub=ended', $event->getResponse()->headers->get('Location') ?? '');
   }
 
   /**
@@ -107,8 +107,9 @@ final class SessionGuardTest extends KernelTestBase {
       $event = $this->guard($this->linked, $mark);
       $this->assertInstanceOf(RedirectResponse::class, $event->getResponse(), (string) json_encode($mark));
       $this->assertTrue($this->container->get('current_user')->isAnonymous());
+      $this->assertStringContainsString('useraccesshub=not_hub', $event->getResponse()->headers->get('Location') ?? '');
     }
-    $this->assertStringContainsString('logs in through User Access Hub', (string) $this->container->get('messenger')->messagesByType('warning')[0]);
+    $this->assertStringContainsString('logs in through User Access Hub', (string) SessionGuard::message('not_hub'));
   }
 
   /**
@@ -226,7 +227,6 @@ final class SessionGuardTest extends KernelTestBase {
       $this->container->get('useraccesshub.accounts'),
       $this->container->get('config.factory'),
       $this->container->get('useraccesshub.sessions'),
-      $this->container->get('messenger'),
       $this->clock,
       new NullLogger(),
     );

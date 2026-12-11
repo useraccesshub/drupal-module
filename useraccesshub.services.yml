@@ -44,7 +44,7 @@ services:
   Drupal\useraccesshub\SignIn: '@useraccesshub.sign_in'
   useraccesshub.session_guard:
     class: Drupal\useraccesshub\EventSubscriber\SessionGuard
-    arguments: ['@current_user', '@useraccesshub.accounts', '@config.factory', '@useraccesshub.sessions', '@messenger', '@datetime.time', '@logger.channel.useraccesshub']
+    arguments: ['@current_user', '@useraccesshub.accounts', '@config.factory', '@useraccesshub.sessions', '@datetime.time', '@logger.channel.useraccesshub']
     tags:
       - { name: event_subscriber }
   useraccesshub.packages:
