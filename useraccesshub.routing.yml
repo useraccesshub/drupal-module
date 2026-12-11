@@ -57,3 +57,27 @@ useraccesshub.sso:
     _access: 'TRUE'
   options:
     no_cache: TRUE
+
+# The hub's signed requests (§13). Open, because the hub has no account
+# here: each request carries a JWT for its own method, path and body.
+useraccesshub.api_verify:
+  path: /spoke/api/verify
+  defaults:
+    _controller: '\Drupal\useraccesshub\Controller\SpokeApiController::verify'
+  methods: [POST]
+  requirements:
+    # Checked by the signed JWT, not by an account.
+    _access: 'TRUE'
+  options:
+    no_cache: TRUE
+
+useraccesshub.api_roles:
+  path: /spoke/api/roles
+  defaults:
+    _controller: '\Drupal\useraccesshub\Controller\SpokeApiController::roles'
+  methods: [POST]
+  requirements:
+    # Checked by the signed JWT, not by an account.
+    _access: 'TRUE'
+  options:
+    no_cache: TRUE

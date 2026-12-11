@@ -1,0 +1,127 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\useraccesshub\Controller;
+
+use Drupal\Core\Controller\ControllerBase;
+use Drupal\useraccesshub\Checks;
+use Drupal\useraccesshub\Connection;
+use Drupal\useraccesshub\Jwt\InvalidToken;
+use Drupal\useraccesshub\Jwt\TokenVerifier;
+use Drupal\useraccesshub\ManagedRoles;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+
+/**
+ * The hub's signed requests: /spoke/api/{endpoint} (sso-protocol.md §5, §13).
+ *
+ * Each endpoint takes exactly one typ, and the JWT in Authorization:
+ * Bearer must be for this method, path and body. A site that isn't
+ * connected, or is connected as another site, answers 409 not_connected,
+ * which tells the hub the site was disconnected. Other bad tokens answer
+ * 401; a bad body 400.
+ */
+final class SpokeApiController extends ControllerBase {
+
+  /**
+   * The largest body accepted, in bytes.
+   */
+  public const MAX_BYTES = 262144;
+
+  public function __construct(
+    private readonly TokenVerifier $verifier,
+    private readonly Connection $connection,
+    private readonly ManagedRoles $managedRoles,
+    private readonly Checks $checks,
+    private readonly LoggerInterface $logger,
+  ) {}
+
+  /**
+   * {@inheritdoc}
+   */
+  public static function create(ContainerInterface $container): static {
+    return new static(
+      $container->get('useraccesshub.token_verifier'),
+      $container->get('useraccesshub.connection'),
+      $container->get('useraccesshub.managed_roles'),
+      $container->get('useraccesshub.checks'),
+      $container->get('logger.channel.useraccesshub'),
+    );
+  }
+
+  /**
+   * Verification: proves the hub reached this address (§3).
+   */
+  public function verify(Request $request): JsonResponse {
+    return $this->handle($request, 'verify', function (array $body) use ($request): JsonResponse {
+      $nonce = $body['nonce'] ?? NULL;
+      if (!is_string($nonce) || $nonce === '' || strlen($nonce) > 64) {
+        return $this->error(400, 'invalid_body', 'Send a nonce.');
+      }
+      $this->checks->recordMessage('verification', $request->getSchemeAndHttpHost());
+      return new JsonResponse(['site' => $this->connection->siteId(), 'nonce' => $nonce]);
+    });
+  }
+
+  /**
+   * The managed roles (§8).
+   */
+  public function roles(Request $request): JsonResponse {
+    return $this->handle($request, 'roles', function (): JsonResponse {
+      $this->managedRoles->recordRead();
+      $this->checks->recordMessage('roles request');
+      return new JsonResponse(['roles' => $this->managedRoles->report()]);
+    });
+  }
+
+  /**
+   * Verifies the request, decodes the body and runs the endpoint.
+   *
+   * @param \Symfony\Component\HttpFoundation\Request $request
+   *   The request.
+   * @param string $message
+   *   The message: a key of TokenVerifier::TYPES.
+   * @param callable(array<string, mixed>, array<string, mixed>): \Symfony\Component\HttpFoundation\JsonResponse $handler
+   *   Runs with the body and the token's claims.
+   */
+  public function handle(Request $request, string $message, callable $handler): JsonResponse {
+    if (strlen((string) $request->getContent()) > self::MAX_BYTES) {
+      return $this->error(413, 'too_large', 'The body is too large.');
+    }
+    try {
+      $claims = $this->verifier->verifyRequest($request, TokenVerifier::TYPES[$message]);
+    }
+    catch (InvalidToken $e) {
+      if (in_array($e->reason, ['not_connected', 'wrong_site'], TRUE)) {
+        return $this->error(409, 'not_connected', 'This site isn\'t connected to User Access Hub as that site.');
+      }
+      $this->logger->warning('Refused a @message request from the hub (@reason): @detail', [
+        '@message' => $message,
+        '@reason' => $e->reason,
+        '@detail' => $e->getMessage(),
+      ]);
+      return $this->error(401, 'invalid_token', $e->reason);
+    }
+    try {
+      $body = json_decode((string) $request->getContent(), TRUE, 32, JSON_THROW_ON_ERROR);
+    }
+    catch (\JsonException) {
+      return $this->error(400, 'invalid_body', 'The body isn\'t JSON.');
+    }
+    if (!is_array($body)) {
+      return $this->error(400, 'invalid_body', 'The body must be a JSON object.');
+    }
+    return $handler($body, $claims);
+  }
+
+  /**
+   * An error answer.
+   */
+  private function error(int $status, string $error, string $detail): JsonResponse {
+    return new JsonResponse(['error' => $error, 'detail' => $detail], $status);
+  }
+
+}
