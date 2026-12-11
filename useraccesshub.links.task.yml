@@ -7,3 +7,8 @@ useraccesshub.roles:
   route_name: useraccesshub.roles
   base_route: useraccesshub.settings
   weight: 10
+useraccesshub.login:
+  title: Login
+  route_name: useraccesshub.login
+  base_route: useraccesshub.settings
+  weight: 20

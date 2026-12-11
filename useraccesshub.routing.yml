@@ -24,3 +24,11 @@ useraccesshub.roles:
     _title: 'User Access Hub'
   requirements:
     _permission: 'administer user access hub'
+
+useraccesshub.login:
+  path: /admin/config/people/useraccesshub/login
+  defaults:
+    _form: '\Drupal\useraccesshub\Form\LoginForm'
+    _title: 'User Access Hub'
+  requirements:
+    _permission: 'administer user access hub'

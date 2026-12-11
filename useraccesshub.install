@@ -75,9 +75,10 @@ function useraccesshub_update_11301(): TranslatableMarkup {
   }
   $roles = $config->get('roles');
   $config->set('roles', is_array($roles) ? array_values($roles) : []);
-  if (!is_string($config->get('redirect')) || $config->get('redirect') === '') {
-    $config->set('redirect', '/user');
-  }
+  $redirect = $config->get('redirect');
+  $redirect = is_string($redirect) ? '/' . ltrim(trim($redirect), '/') : '/user';
+  $config->set('redirect', preg_match('#^/[^\s]*$#', $redirect) && $redirect !== '/' ? $redirect : '/user');
+  $config->set('session_lifetime', 43200);
   $config->save();
   // The permission was renamed.
   foreach (Role::loadMultiple() as $role) {

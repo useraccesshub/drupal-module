@@ -17,6 +17,16 @@ useraccesshub.settings:
       sequence:
         type: string
         label: "Role ID"
+    session_lifetime:
+      type: integer
+      label: "Longest login session through the hub, in seconds"
+      constraints:
+        Choice:
+          choices: [3600, 14400, 28800, 43200, 86400, 259200, 604800]
     redirect:
       type: string
-      label: "After logging in, go to (a relative path)"
+      label: "After logging in, go to (a path on this site)"
+      constraints:
+        Regex:
+          pattern: '#^/(?![/\\])[^\s]*$#'
+          message: "A path on this site, starting with a single /, like /user."
