@@ -125,6 +125,27 @@ final class SessionGuardTest extends KernelTestBase {
   }
 
   /**
+   * A one-time login link marks break-glass for linked accounts only.
+   */
+  public function testBreakGlassMark(): void {
+    $request = Request::create('/user/reset/1/2/3/login');
+    $request->setSession(new Session(new MockArraySessionStorage()));
+    $request->attributes->set('_route', 'user.reset.login');
+    $route = $this->container->get('router.route_provider')->getRouteByName('user.reset.login');
+    $request->attributes->set('_route_object', $route);
+    $this->container->get('request_stack')->push($request);
+    $this->container->get('current_route_match')->resetRouteMatch();
+
+    useraccesshub_user_login($this->linked);
+    $mark = $request->getSession()->get(SignIn::SESSION_KEY);
+    $this->assertIsInt($mark['break_glass'] ?? NULL);
+
+    $request->getSession()->remove(SignIn::SESSION_KEY);
+    useraccesshub_user_login($this->createUser([], 'local'));
+    $this->assertNull($request->getSession()->get(SignIn::SESSION_KEY), 'Unlinked accounts aren\'t marked.');
+  }
+
+  /**
    * Session-less logins are refused for linked accounts only.
    */
   public function testSessionLess(): void {
