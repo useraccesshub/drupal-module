@@ -32,3 +32,28 @@ useraccesshub.login:
     _title: 'User Access Hub'
   requirements:
     _permission: 'administer user access hub'
+
+# The start URL: the Log in button and the hub's Open site (§6).
+useraccesshub.sso_start:
+  path: /spoke/login
+  defaults:
+    _controller: '\Drupal\useraccesshub\Controller\SignInController::start'
+  methods: [GET]
+  requirements:
+    # Anyone may start: logging in is what it's for.
+    _access: 'TRUE'
+  options:
+    no_cache: TRUE
+
+# The hub posts the SSO token here (§6).
+useraccesshub.sso:
+  path: /spoke/sso
+  defaults:
+    _controller: '\Drupal\useraccesshub\Controller\SignInController::sso'
+  methods: [POST]
+  requirements:
+    # Open, because the hub's form posts here before anyone is logged in;
+    # the state cookie, single-use state and signed token protect it.
+    _access: 'TRUE'
+  options:
+    no_cache: TRUE

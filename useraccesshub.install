@@ -15,6 +15,7 @@ use Drupal\useraccesshub\Hook\Requirements;
 use Drupal\useraccesshub\Jwt\TokenVerifier;
 use Drupal\useraccesshub\KeySet;
 use Drupal\useraccesshub\Origins;
+use Drupal\useraccesshub\SignIn;
 use Drupal\user\Entity\Role;
 
 /**
@@ -104,6 +105,7 @@ function useraccesshub_uninstall(): void {
     Origins::STATE,
   ]);
   \Drupal::keyValueExpirable(Connector::COLLECTION)->deleteAll();
+  \Drupal::keyValueExpirable(SignIn::COLLECTION)->deleteAll();
   \Drupal::keyValueExpirable(TokenVerifier::JTI_COLLECTION)->deleteAll();
   \Drupal::cache()->delete(KeySet::CID);
 }

@@ -37,4 +37,8 @@ services:
   Drupal\useraccesshub\Accounts: '@useraccesshub.accounts'
   useraccesshub.sessions:
     class: Drupal\useraccesshub\Sessions
-    arguments: ['@session_manager', '@?Drupal\Core\Session\UserSessionRepositoryInterface']
+    arguments: ['@session_manager', '@?Drupal\Core\Session\UserSessionRepositoryInterface', '@?Drupal\user\LoginFinalizer', '@?Drupal\user\LogoutFinalizer']
+  useraccesshub.sign_in:
+    class: Drupal\useraccesshub\SignIn
+    arguments: ['@useraccesshub.connection', '@useraccesshub.connector', '@useraccesshub.token_verifier', '@useraccesshub.accounts', '@keyvalue.expirable', '@config.factory', '@datetime.time', '@logger.channel.useraccesshub']
+  Drupal\useraccesshub\SignIn: '@useraccesshub.sign_in'
