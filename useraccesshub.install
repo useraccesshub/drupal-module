@@ -9,7 +9,10 @@ declare(strict_types=1);
 
 use Drupal\Core\Hook\Attribute\LegacyRequirementsHook;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\useraccesshub\Connect\Connector;
 use Drupal\useraccesshub\Hook\Requirements;
+use Drupal\useraccesshub\Jwt\TokenVerifier;
+use Drupal\useraccesshub\KeySet;
 use Drupal\user\Entity\Role;
 
 /**
@@ -38,6 +41,20 @@ function useraccesshub_requirements(string $phase): array {
     ];
   }
   return Requirements::check(TRUE);
+}
+
+/**
+ * Implements hook_uninstall().
+ */
+function useraccesshub_uninstall(): void {
+  \Drupal::state()->deleteMultiple([
+    Connector::STATE_PENDING,
+    Connector::STATE_CONNECTED,
+    KeySet::STATE_RETRY,
+  ]);
+  \Drupal::keyValueExpirable(Connector::COLLECTION)->deleteAll();
+  \Drupal::keyValueExpirable(TokenVerifier::JTI_COLLECTION)->deleteAll();
+  \Drupal::cache()->delete(KeySet::CID);
 }
 
 /**

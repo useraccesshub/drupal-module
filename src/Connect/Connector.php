@@ -1,0 +1,223 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\useraccesshub\Connect;
+
+use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Core\Config\ConfigFactoryInterface;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Extension\ModuleExtensionList;
+use Drupal\Core\KeyValueStore\KeyValueExpirableFactoryInterface;
+use Drupal\Core\Session\AccountInterface;
+use Drupal\Core\State\StateInterface;
+use Drupal\Core\Url;
+use Drupal\useraccesshub\Connection;
+use Drupal\useraccesshub\Jwt\Base64Url;
+use GuzzleHttp\ClientInterface;
+use GuzzleHttp\Exception\GuzzleException;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\HttpFoundation\Request;
+
+/**
+ * The Connect button (sso-protocol.md §2): state, PKCE and the exchange.
+ *
+ * Starting keeps the state and PKCE verifier for an hour, tied to the admin
+ * who clicked, and gives the hub URL to send them to. finish() handles the
+ * callback: the state is used once, the code is exchanged with the
+ * verifier, and the site ID, issuer and keys URL are stored.
+ */
+final class Connector {
+
+  /**
+   * How long a started connection can be finished, in seconds.
+   */
+  public const LIFETIME = 3600;
+
+  /**
+   * Started connections, by state.
+   */
+  public const COLLECTION = 'useraccesshub.connect';
+
+  /**
+   * State key: the connection waiting for approval, for the Connection tab.
+   */
+  public const STATE_PENDING = 'useraccesshub.connect_pending';
+
+  /**
+   * State key: what the exchange returned (hub page, environment, group).
+   */
+  public const STATE_CONNECTED = 'useraccesshub.connected';
+
+  public function __construct(
+    private readonly Connection $connection,
+    private readonly ConfigFactoryInterface $configFactory,
+    private readonly EntityTypeManagerInterface $entityTypeManager,
+    private readonly KeyValueExpirableFactoryInterface $keyValue,
+    private readonly StateInterface $state,
+    private readonly ClientInterface $httpClient,
+    private readonly ModuleExtensionList $moduleList,
+    private readonly TimeInterface $time,
+    private readonly LoggerInterface $logger,
+  ) {}
+
+  /**
+   * Starts connecting: the URL of the hub's approval page.
+   *
+   * @param \Drupal\Core\Session\AccountInterface $user
+   *   The admin who clicked Connect.
+   * @param \Symfony\Component\HttpFoundation\Request $request
+   *   The request, for this site's origin.
+   */
+  public function start(AccountInterface $user, Request $request): string {
+    $state = Base64Url::encode(random_bytes(32));
+    $verifier = Base64Url::encode(random_bytes(32));
+    $now = $this->time->getCurrentTime();
+    $this->keyValue->get(self::COLLECTION)->setWithExpire($state, [
+      'verifier' => $verifier,
+      'uid' => (int) $user->id(),
+      'started' => $now,
+    ], self::LIFETIME);
+    $this->state->set(self::STATE_PENDING, ['started' => $now, 'expires' => $now + self::LIFETIME, 'declined' => FALSE]);
+
+    $query = [
+      'origin' => $request->getSchemeAndHttpHost(),
+      'callback' => Url::fromRoute('useraccesshub.connect_callback')->toString(),
+      'state' => $state,
+      'code_challenge' => Base64Url::encode(hash('sha256', $verifier, TRUE)),
+      'code_challenge_method' => 'S256',
+      'name' => mb_substr((string) $this->configFactory->get('system.site')->get('name'), 0, 200),
+    ];
+    return $this->connection->wwwUrl() . '/connect?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+  }
+
+  /**
+   * Finishes connecting from the hub's callback.
+   *
+   * @param \Drupal\Core\Session\AccountInterface $user
+   *   The admin the browser belongs to.
+   * @param \Symfony\Component\HttpFoundation\Request $request
+   *   The callback request: state, and code or error.
+   *
+   * @return array{site: string, hub_url: string}
+   *   The site ID and the site's page in the hub.
+   *
+   * @throws \Drupal\useraccesshub\Connect\ConnectFailed
+   */
+  public function finish(AccountInterface $user, Request $request): array {
+    $state = $request->query->get('state');
+    $store = $this->keyValue->get(self::COLLECTION);
+    $started = is_string($state) && $state !== '' ? $store->get($state) : NULL;
+    if (!is_array($started) || $started['uid'] !== (int) $user->id()) {
+      throw new ConnectFailed('expired', 'This connection request has expired or was started by someone else. Connect again.');
+    }
+    // Each state is used once, whatever happens next.
+    $store->delete($state);
+
+    if ($request->query->get('error') === 'access_denied') {
+      $this->state->set(self::STATE_PENDING, ['declined' => TRUE] + (array) $this->state->get(self::STATE_PENDING, []));
+      throw new ConnectFailed('declined', 'The connection was declined in User Access Hub.');
+    }
+    $code = $request->query->get('code');
+    if (!is_string($code) || $code === '' || strlen($code) > 128) {
+      throw new ConnectFailed('invalid', 'User Access Hub didn\'t send a connect code. Connect again.');
+    }
+
+    $result = $this->exchange($code, $started['verifier']);
+    $this->configFactory->getEditable('useraccesshub.settings')
+      ->set('site_id', $result['site'])
+      ->set('issuer', $result['issuer'])
+      ->set('keys_url', $result['keys_url'])
+      ->save();
+    $this->state->delete(self::STATE_PENDING);
+    $this->state->set(self::STATE_CONNECTED, [
+      'environment' => $result['environment'],
+      'group' => $result['group'],
+      'hub_url' => $result['hub_url'],
+      'connected' => $this->time->getCurrentTime(),
+      'notice' => TRUE,
+    ]);
+    $this->logger->notice('Connected to User Access Hub as @site.', ['@site' => $result['site']]);
+    return ['site' => $result['site'], 'hub_url' => $result['hub_url']];
+  }
+
+  /**
+   * The roles the hub may give, as the exchange and roles reports send them.
+   *
+   * @return list<array{machine_name: string, label: string, admin_level: bool}>
+   *   The managed roles that still exist.
+   */
+  public function managedRoles(): array {
+    $ids = $this->configFactory->get('useraccesshub.settings')->get('roles');
+    $roles = [];
+    foreach ($this->entityTypeManager->getStorage('user_role')->loadMultiple(is_array($ids) ? $ids : []) as $id => $role) {
+      if ($id === AccountInterface::ANONYMOUS_ROLE || $id === AccountInterface::AUTHENTICATED_ROLE) {
+        continue;
+      }
+      $roles[] = ['machine_name' => (string) $id, 'label' => (string) $role->label(), 'admin_level' => FALSE];
+    }
+    return $roles;
+  }
+
+  /**
+   * This module's version, as the hub records it.
+   */
+  public function moduleVersion(): string {
+    $version = $this->moduleList->getExtensionInfo('useraccesshub')['version'] ?? NULL;
+    return is_string($version) && preg_match('/^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$/', $version) ? $version : '3.3.x-dev';
+  }
+
+  /**
+   * Exchanges the connect code.
+   *
+   * @return array{site: string, environment: string, group: string, issuer: string, keys_url: string, hub_url: string}
+   *   What the hub answered.
+   *
+   * @throws \Drupal\useraccesshub\Connect\ConnectFailed
+   */
+  private function exchange(string $code, string $verifier): array {
+    $url = $this->connection->hubUrl() . '/v1/connect/exchange';
+    try {
+      $response = $this->httpClient->request('POST', $url, [
+        'json' => [
+          'code' => $code,
+          'code_verifier' => $verifier,
+          'platform' => 'drupal',
+          'platform_version' => \Drupal::VERSION,
+          'spoke_version' => $this->moduleVersion(),
+          'roles' => $this->managedRoles(),
+        ],
+        'headers' => ['Accept' => 'application/json'],
+        'timeout' => 15,
+        'connect_timeout' => 5,
+        'allow_redirects' => FALSE,
+        'http_errors' => FALSE,
+      ]);
+    }
+    catch (GuzzleException $e) {
+      $this->logger->error('The connect exchange with @url failed: @error', [
+        '@url' => $url,
+        '@error' => $e->getMessage(),
+      ]);
+      throw new ConnectFailed('unreachable', 'This site couldn\'t reach User Access Hub to finish connecting. Check that it can make HTTPS requests to ' . $this->connection->hubUrl() . ', then connect again.');
+    }
+    $body = json_decode((string) $response->getBody(), TRUE);
+    if ($response->getStatusCode() !== 200) {
+      $detail = is_array($body) && is_string($body['detail'] ?? NULL) ? $body['detail'] : 'User Access Hub answered ' . $response->getStatusCode() . '.';
+      $this->logger->warning('The connect exchange was refused: @detail', ['@detail' => $detail]);
+      throw new ConnectFailed('refused', $detail);
+    }
+    $fields = ['site', 'environment', 'group', 'issuer', 'keys_url', 'hub_url'];
+    $valid = is_array($body)
+      && count(array_filter($fields, fn ($field) => is_string($body[$field] ?? NULL))) === count($fields)
+      && preg_match(Connection::SITE_ID_PATTERN, $body['site'])
+      && str_starts_with($body['issuer'], 'http')
+      && str_starts_with($body['keys_url'], 'http');
+    if (!$valid) {
+      throw new ConnectFailed('refused', 'User Access Hub\'s answer wasn\'t in the expected format.');
+    }
+    /** @var array{site: string, environment: string, group: string, issuer: string, keys_url: string, hub_url: string} $body */
+    return $body;
+  }
+
+}

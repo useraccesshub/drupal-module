@@ -1,0 +1,18 @@
+useraccesshub.settings:
+  path: /admin/config/people/useraccesshub
+  defaults:
+    _form: '\Drupal\useraccesshub\Form\ConnectionForm'
+    _title: 'User Access Hub'
+  requirements:
+    _permission: 'administer user access hub'
+
+# The hub sends the browser back here after approval (sso-protocol.md §2).
+useraccesshub.connect_callback:
+  path: /useraccesshub/connect
+  defaults:
+    _controller: '\Drupal\useraccesshub\Controller\ConnectCallbackController::callback'
+  methods: [GET]
+  requirements:
+    _permission: 'administer user access hub'
+  options:
+    no_cache: TRUE

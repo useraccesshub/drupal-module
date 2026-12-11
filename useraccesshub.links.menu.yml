@@ -1,0 +1,5 @@
+useraccesshub.settings:
+  title: 'User Access Hub'
+  description: 'Connect this site to User Access Hub, and choose the roles the hub can give and how people log in.'
+  parent: user.admin_index
+  route_name: useraccesshub.settings

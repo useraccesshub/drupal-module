@@ -4,3 +4,4 @@ package: User Access Hub
 type: module
 core_version_requirement: ^11 || ^12
 php: 8.3
+configure: useraccesshub.settings

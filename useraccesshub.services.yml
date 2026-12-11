@@ -15,3 +15,7 @@ services:
     class: Drupal\useraccesshub\Jwt\TokenVerifier
     arguments: ['@useraccesshub.connection', '@useraccesshub.key_set', '@keyvalue.expirable', '@datetime.time']
   Drupal\useraccesshub\Jwt\TokenVerifier: '@useraccesshub.token_verifier'
+  useraccesshub.connector:
+    class: Drupal\useraccesshub\Connect\Connector
+    arguments: ['@useraccesshub.connection', '@config.factory', '@entity_type.manager', '@keyvalue.expirable', '@state', '@http_client', '@extension.list.module', '@datetime.time', '@logger.channel.useraccesshub']
+  Drupal\useraccesshub\Connect\Connector: '@useraccesshub.connector'
