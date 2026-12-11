@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\useraccesshub\Controller;
 
 use Drupal\Core\Controller\ControllerBase;
+use Drupal\useraccesshub\Accounts;
 use Drupal\useraccesshub\Checks;
 use Drupal\useraccesshub\Connection;
 use Drupal\useraccesshub\Jwt\InvalidToken;
@@ -31,11 +32,17 @@ final class SpokeApiController extends ControllerBase {
    */
   public const MAX_BYTES = 262144;
 
+  /**
+   * The most changes one notification may carry.
+   */
+  public const MAX_CHANGES = 1000;
+
   public function __construct(
     private readonly TokenVerifier $verifier,
     private readonly Connection $connection,
     private readonly ManagedRoles $managedRoles,
     private readonly Checks $checks,
+    private readonly Accounts $accounts,
     private readonly LoggerInterface $logger,
   ) {}
 
@@ -48,6 +55,7 @@ final class SpokeApiController extends ControllerBase {
       $container->get('useraccesshub.connection'),
       $container->get('useraccesshub.managed_roles'),
       $container->get('useraccesshub.checks'),
+      $container->get('useraccesshub.accounts'),
       $container->get('logger.channel.useraccesshub'),
     );
   }
@@ -74,6 +82,29 @@ final class SpokeApiController extends ControllerBase {
       $this->managedRoles->recordRead();
       $this->checks->recordMessage('roles request');
       return new JsonResponse(['roles' => $this->managedRoles->report()]);
+    });
+  }
+
+  /**
+   * Notifications: removals and role changes (§9).
+   *
+   * The body is {"changes": [...]}, each the person's whole state on the
+   * site; one older than what's already applied is ignored.
+   */
+  public function notifications(Request $request): JsonResponse {
+    return $this->handle($request, 'notify', function (array $body): JsonResponse {
+      $changes = $body['changes'] ?? NULL;
+      if (!is_array($changes) || !array_is_list($changes) || count($changes) > self::MAX_CHANGES) {
+        return $this->error(400, 'invalid_body', 'Send changes as a list of at most ' . self::MAX_CHANGES . '.');
+      }
+      $applied = 0;
+      foreach ($changes as $change) {
+        if (is_array($change) && $this->accounts->applyChange($change)) {
+          $applied++;
+        }
+      }
+      $this->checks->recordMessage('notification');
+      return new JsonResponse(['received' => count($changes), 'applied' => $applied]);
     });
   }
 

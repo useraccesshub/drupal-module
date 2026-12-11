@@ -81,3 +81,14 @@ useraccesshub.api_roles:
     _access: 'TRUE'
   options:
     no_cache: TRUE
+
+useraccesshub.api_notifications:
+  path: /spoke/api/notifications
+  defaults:
+    _controller: '\Drupal\useraccesshub\Controller\SpokeApiController::notifications'
+  methods: [POST]
+  requirements:
+    # Checked by the signed JWT, not by an account.
+    _access: 'TRUE'
+  options:
+    no_cache: TRUE

@@ -6,6 +6,7 @@ namespace Drupal\Tests\useraccesshub\Kernel;
 
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\Tests\useraccesshub\FakeTime;
+use Drupal\useraccesshub\Accounts;
 use Drupal\useraccesshub\Checks;
 use Drupal\useraccesshub\Connection;
 use Drupal\useraccesshub\Controller\SpokeApiController;
@@ -61,6 +62,9 @@ final class SpokeApiTest extends KernelTestBase {
    */
   protected function setUp(): void {
     parent::setUp();
+    $this->installEntitySchema('user');
+    $this->installSchema('useraccesshub', [Accounts::TABLE]);
+    $this->installSchema('user', ['users_data']);
     $this->installConfig(['system', 'user', 'useraccesshub']);
     Role::create(['id' => 'editor', 'label' => 'Editor'])->save();
     Role::create(['id' => 'author', 'label' => 'Author'])->save();
@@ -85,7 +89,8 @@ final class SpokeApiTest extends KernelTestBase {
     $verifier = new TokenVerifier($connection, $keySet, $c->get('keyvalue.expirable'), $this->clock, $c->get('useraccesshub.origins'));
     $roles = new ManagedRoles($c->get('config.factory'), $c->get('entity_type.manager'), $c->get('state'), $this->clock);
     $checks = new Checks($connection, $keySet, $c->get('useraccesshub.origins'), $c->get('state'), $this->clock, $c->get('date.formatter'), $c->get('string_translation'));
-    $this->controller = new SpokeApiController($verifier, $connection, $roles, $checks, new NullLogger());
+    $accounts = $c->get('useraccesshub.accounts');
+    $this->controller = new SpokeApiController($verifier, $connection, $roles, $checks, $accounts, new NullLogger());
   }
 
   /**
@@ -112,6 +117,51 @@ final class SpokeApiTest extends KernelTestBase {
     $this->assertSame(['roles' => [['machine_name' => 'editor', 'label' => 'Editor', 'admin_level' => FALSE]]], $this->json($response));
     $this->assertSame($this->clock->now, $this->container->get('state')->get(ManagedRoles::STATE_READ));
     $this->assertSame('roles request', $this->container->get('state')->get(Checks::STATE_LAST_MESSAGE)['type']);
+  }
+
+  /**
+   * Notifications apply newer changes: role changes and removals.
+   */
+  public function testNotifications(): void {
+    $accounts = $this->container->get('useraccesshub.accounts');
+    $jo = $accounts->signIn([
+      'sub' => 'uahu_0000000000000000000000000j',
+      'email' => 'jo@example.com',
+      'name' => 'Jo',
+      'roles' => ['editor'],
+      'version' => 2,
+    ]);
+    $sam = $accounts->signIn([
+      'sub' => 'uahu_000000000000000000000000sa',
+      'email' => 'sam@example.com',
+      'name' => 'Sam',
+      'roles' => [],
+      'version' => 1,
+    ]);
+    $body = (string) json_encode(['changes' => [
+      ['sub' => 'uahu_0000000000000000000000000j', 'version' => 1, 'roles' => []],
+      ['sub' => 'uahu_000000000000000000000000sa', 'version' => 2, 'roles' => ['editor', 'author']],
+      ['sub' => 'uahu_00000000000000000000000000', 'version' => 9, 'blocked' => TRUE],
+    ]]);
+    $response = $this->controller->notifications($this->request('notify', $body));
+    $this->assertSame(200, $response->getStatusCode());
+    $this->assertSame(['received' => 3, 'applied' => 1], $this->json($response));
+    $storage = $this->container->get('entity_type.manager')->getStorage('user');
+    $storage->resetCache();
+    $this->assertTrue($storage->load($jo->id())?->hasRole('editor'), 'An older change was ignored.');
+    $this->assertSame(['authenticated', 'editor'], $storage->load($sam->id())?->getRoles(), 'Only managed roles.');
+
+    $removal = ['sub' => 'uahu_0000000000000000000000000j', 'version' => 3, 'blocked' => TRUE];
+    $body = (string) json_encode(['changes' => [$removal]]);
+    $this->controller->notifications($this->request('notify', $body));
+    $storage->resetCache();
+    $this->assertTrue($storage->load($jo->id())->isBlocked(), 'Removed: blocked, not deleted.');
+    $this->assertSame('notification', $this->container->get('state')->get(Checks::STATE_LAST_MESSAGE)['type']);
+
+    foreach (['{}', '{"changes": {"a": 1}}', (string) json_encode(['changes' => array_fill(0, 1001, [])])] as $bad) {
+      $response = $this->controller->notifications($this->request('notify', $bad));
+      $this->assertSame(400, $response->getStatusCode());
+    }
   }
 
   /**
@@ -174,12 +224,13 @@ final class SpokeApiTest extends KernelTestBase {
    *   The token's site.
    */
   private function request(string $message, string $body, ?string $signedBody = NULL, ?string $path = NULL, string $site = self::SITE): Request {
+    $endpoint = $message === 'notify' ? 'notifications' : $message;
     $claims = [
       'iss' => 'https://api.useraccesshub.com',
       'aud' => self::ORIGIN,
       'site' => $site,
       'htm' => 'POST',
-      'htu' => $path ?? "/spoke/api/$message",
+      'htu' => $path ?? "/spoke/api/$endpoint",
       'bh' => Base64Url::encode(hash('sha256', $signedBody ?? $body, TRUE)),
       'iat' => $this->clock->now,
       'exp' => $this->clock->now + 60,
@@ -188,7 +239,7 @@ final class SpokeApiTest extends KernelTestBase {
     $header = ['alg' => 'RS256', 'typ' => "uah-$message+jwt", 'kid' => 'k1'];
     $input = Base64Url::encode((string) json_encode($header)) . '.' . Base64Url::encode((string) json_encode($claims));
     openssl_sign($input, $signature, $this->private, OPENSSL_ALGO_SHA256);
-    $request = Request::create(self::ORIGIN . "/spoke/api/$message", 'POST', [], [], [], [], $body);
+    $request = Request::create(self::ORIGIN . "/spoke/api/$endpoint", 'POST', [], [], [], [], $body);
     $request->headers->set('Authorization', 'Bearer ' . $input . '.' . Base64Url::encode($signature));
     return $request;
   }
