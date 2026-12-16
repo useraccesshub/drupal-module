@@ -4,7 +4,7 @@
 # version as the API repo's). Install it with
 # `git config core.hooksPath scripts/git-hooks`. phpcs and PHPStan run in
 # drupal.org's CI, and locally from a Drupal 11 or 12 test site (see
-# useraccesshub-ops/local-sites). Skip once with `git commit --no-verify`.
+# local-sites/ in the operations repo). Skip once with `git commit --no-verify`.
 
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
