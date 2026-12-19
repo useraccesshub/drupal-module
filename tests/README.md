@@ -30,9 +30,19 @@ to that host without the network:
 SSO tokens and hub-to-site requests. A token from another `FakeHub`
 stands in for a forgery.
 
-Shared helpers (`FakeHub`, `FakeTime`) live in `tests/src/Traits`: before
-Drupal 10.3, core's test bootstrap registers only the suite folders and
-`Traits` for a module's tests.
+Shared helpers (`FakeHub`, `FakeTime`, `LegacySchema`) live in
+`tests/src/Traits`: before Drupal 10.3, core's test bootstrap registers
+only the suite folders and `Traits` for a module's tests.
+
+## Drupal 9
+
+Kernel tests call `installLegacySchema()` after `parent::setUp()`: it
+installs the `sequences` and `key_value_expire` tables where the core's
+system module still defines them (Drupal 9 doesn't create them on
+demand). On Drupal 9.0 the session-guard test also starts a PHP session,
+because that core's logout calls `session_destroy()` even on the command
+line. On PHP 8.1 or later, Drupal 9's PHPUnit 9 needs
+`phpspec/prophecy-phpunit:^2` next to `drupal/core-dev`.
 
 ## Static analysis
 
