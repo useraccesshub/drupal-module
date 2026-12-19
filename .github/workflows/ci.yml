@@ -99,6 +99,7 @@ jobs:
           curl -fsSL -o drush.phar https://github.com/drush-ops/drush/releases/download/8.5.0/drush.phar
           mkdir -p drupal/sites/all/modules
           cp -r module drupal/sites/all/modules/useraccesshub
+          cp module/.github/router.php drupal/.ht.router.php
       # Drush 8's phar checks for PHP 7.1+ on start, but Drush 8 runs on 7.0.
       # The runner has no mail server: installing sends the admin an email.
       - name: Install
@@ -109,11 +110,11 @@ jobs:
           php -d sendmail_path=/bin/true ../drush.phar site-install testing --db-url=mysql://db:db@127.0.0.1:3306/db --account-pass=admin -y
           php ../drush.phar vset clean_url 1
           php ../drush.phar en simpletest -y
-      # PHP's server sends paths that aren't files to index.php, which reads
-      # the clean URL from REQUEST_URI.
+      # .ht.router.php sends paths that aren't files to index.php, as
+      # .htaccess does.
       - name: Web server
         working-directory: drupal
-        run: php -d sendmail_path=/bin/true -S 127.0.0.1:8888 > "$RUNNER_TEMP/server.log" 2>&1 &
+        run: php -d sendmail_path=/bin/true -S 127.0.0.1:8888 .ht.router.php > "$RUNNER_TEMP/server.log" 2>&1 &
       - name: SimpleTest
         working-directory: drupal
         run: |
