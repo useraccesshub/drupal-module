@@ -23,6 +23,20 @@ use Drupal\Core\Config\ConfigFactoryInterface;
 final class Connection {
 
   /**
+   * The config factory.
+   *
+   * @var \Drupal\Core\Config\ConfigFactoryInterface
+   */
+  private $configFactory;
+
+  /**
+   * The hub, keys and www URLs from UAH_* constants in settings.php.
+   *
+   * @var array{hub?: string, keys?: string, www?: string}
+   */
+  private $overrides = [];
+
+  /**
    * The production hub's API: its issuer.
    */
   public const PRODUCTION_HUB = 'https://api.useraccesshub.com';
@@ -50,10 +64,10 @@ final class Connection {
    * @param array{hub?: string, keys?: string, www?: string} $overrides
    *   Non-production addresses, from settings.php constants.
    */
-  public function __construct(
-    private readonly ConfigFactoryInterface $configFactory,
-    private readonly array $overrides = [],
-  ) {}
+  public function __construct(ConfigFactoryInterface $configFactory, array $overrides = []) {
+    $this->configFactory = $configFactory;
+    $this->overrides = $overrides;
+  }
 
   /**
    * The service, with overrides from UAH_* constants in settings.php.

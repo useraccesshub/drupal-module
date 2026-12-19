@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Drupal\Tests\useraccesshub\Functional;
 
 use Behat\Mink\Driver\BrowserKitDriver;
+use Symfony\Component\BrowserKit\AbstractBrowser;
 use Drupal\Tests\BrowserTestBase;
-use Drupal\Tests\DrupalTestBrowser;
 use Drupal\Tests\useraccesshub\Traits\FakeHub;
 use Drupal\user\Entity\Role;
 
@@ -32,8 +32,10 @@ abstract class HubTestBase extends BrowserTestBase {
 
   /**
    * The fake hub.
+   *
+   * @var \Drupal\Tests\useraccesshub\Traits\FakeHub
    */
-  protected FakeHub $hub;
+  protected $hub;
 
   /**
    * {@inheritdoc}
@@ -91,11 +93,12 @@ abstract class HubTestBase extends BrowserTestBase {
   /**
    * The test browser.
    */
-  protected function browser(): DrupalTestBrowser {
+  protected function browser(): AbstractBrowser {
     $driver = $this->getSession()->getDriver();
     $this->assertInstanceOf(BrowserKitDriver::class, $driver);
     $browser = $driver->getClient();
-    $this->assertInstanceOf(DrupalTestBrowser::class, $browser);
+    // DrupalTestBrowser from Drupal 9.1, Goutte's client before it.
+    $this->assertInstanceOf(AbstractBrowser::class, $browser);
     return $browser;
   }
 

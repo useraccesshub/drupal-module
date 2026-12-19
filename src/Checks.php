@@ -22,6 +22,48 @@ use Drupal\useraccesshub\Connect\Connector;
  */
 final class Checks {
 
+  /**
+   * The connection.
+   *
+   * @var \Drupal\useraccesshub\Connection
+   */
+  private $connection;
+
+  /**
+   * The key set.
+   *
+   * @var \Drupal\useraccesshub\KeySet
+   */
+  private $keySet;
+
+  /**
+   * The origins.
+   *
+   * @var \Drupal\useraccesshub\Origins
+   */
+  private $origins;
+
+  /**
+   * The state.
+   *
+   * @var \Drupal\Core\State\StateInterface
+   */
+  private $state;
+
+  /**
+   * The time.
+   *
+   * @var \Drupal\Component\Datetime\TimeInterface
+   */
+  private $time;
+
+  /**
+   * The date formatter.
+   *
+   * @var \Drupal\Core\Datetime\DateFormatterInterface
+   */
+  private $dateFormatter;
+
   use StringTranslationTrait;
 
   /**
@@ -59,15 +101,13 @@ final class Checks {
    */
   private const LOCAL_HOST = '/^(localhost|127\.0\.0\.1|\[::1\]|.+\.(ddev\.site|lndo\.site|test|localhost))$/';
 
-  public function __construct(
-    private readonly Connection $connection,
-    private readonly KeySet $keySet,
-    private readonly Origins $origins,
-    private readonly StateInterface $state,
-    private readonly TimeInterface $time,
-    private readonly DateFormatterInterface $dateFormatter,
-    TranslationInterface $translation,
-  ) {
+  public function __construct(Connection $connection, KeySet $keySet, Origins $origins, StateInterface $state, TimeInterface $time, DateFormatterInterface $dateFormatter, TranslationInterface $translation) {
+    $this->connection = $connection;
+    $this->keySet = $keySet;
+    $this->origins = $origins;
+    $this->state = $state;
+    $this->time = $time;
+    $this->dateFormatter = $dateFormatter;
     $this->setStringTranslation($translation);
   }
 
@@ -258,7 +298,9 @@ final class Checks {
    *   The result.
    */
   private function httpsResult(): array {
-    $plain = array_filter($this->origins->all(), fn (string $origin) => !str_starts_with($origin, 'https://') && !self::isLocal($origin));
+    $plain = array_filter($this->origins->all(), function (string $origin) {
+        return strncmp($origin, 'https://', strlen('https://')) !== 0 && !self::isLocal($origin);
+    });
     if ($plain === []) {
       return ['level' => 'ok', 'title' => $this->t('HTTPS'), 'value' => $this->t('On'), 'description' => NULL];
     }

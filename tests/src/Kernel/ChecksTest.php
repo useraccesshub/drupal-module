@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\useraccesshub\Kernel;
 
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\useraccesshub\Traits\LegacySchema;
 use Drupal\Tests\useraccesshub\Traits\FakeTime;
 use Drupal\useraccesshub\Checks;
 use Drupal\useraccesshub\Connect\Connector;
@@ -18,9 +19,6 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Request as Psr7Request;
 use GuzzleHttp\Psr7\Response;
-use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Psr\Log\NullLogger;
 
 /**
@@ -28,26 +26,26 @@ use Psr\Log\NullLogger;
  *
  * @group useraccesshub
  */
-#[CoversClass(Checks::class)]
-#[Group('useraccesshub')]
-#[RunTestsInSeparateProcesses]
 final class ChecksTest extends KernelTestBase {
 
+  use LegacySchema;
   /**
    * {@inheritdoc}
    */
   protected static $modules = ['system', 'user', 'useraccesshub'];
-
   /**
    * The clock.
+   *
+   * @var \Drupal\Tests\useraccesshub\Traits\FakeTime
    */
-  private FakeTime $clock;
+  private $clock;
 
   /**
    * {@inheritdoc}
    */
   protected function setUp(): void {
     parent::setUp();
+    $this->installLegacySchema();
     $this->installConfig(['system', 'useraccesshub']);
     $this->config('useraccesshub.settings')->set('site_id', 'uahs_01HZZZZZZZZZZZZZZZZZZZZZZZ')->save();
     $this->clock = new FakeTime();
@@ -189,7 +187,7 @@ final class ChecksTest extends KernelTestBase {
    */
   private function keys(int $date): Response {
     $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    $this->assertInstanceOf(\OpenSSLAsymmetricKey::class, $key);
+    $this->assertNotFalse($key);
     $rsa = openssl_pkey_get_details($key)['rsa'];
     $jwk = [
       'kty' => 'RSA',

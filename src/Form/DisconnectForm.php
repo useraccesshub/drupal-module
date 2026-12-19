@@ -20,15 +20,31 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  */
 final class DisconnectForm extends ConfirmFormBase {
 
-  public function __construct(
-    protected Connection $connection,
-    protected Disconnect $disconnect,
-  ) {}
+  /**
+   * The connection.
+   *
+   * @var \Drupal\useraccesshub\Connection
+   */
+  protected $connection;
+
+  /**
+   * The disconnect.
+   *
+   * @var \Drupal\useraccesshub\Disconnect
+   */
+  protected $disconnect;
+
+  public function __construct(Connection $connection, Disconnect $disconnect) {
+    $this->connection = $connection;
+    $this->disconnect = $disconnect;
+  }
 
   /**
    * {@inheritdoc}
+   *
+   * @return static
    */
-  public static function create(ContainerInterface $container): static {
+  public static function create(ContainerInterface $container) {
     return new static(
       $container->get('useraccesshub.connection'),
       $container->get('useraccesshub.disconnect'),

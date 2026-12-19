@@ -25,7 +25,7 @@ final class Rsa {
       $modulus = ltrim(Base64Url::decode($n), "\0");
       $exponent = ltrim(Base64Url::decode($e), "\0");
     }
-    catch (\InvalidArgumentException) {
+    catch (\InvalidArgumentException $exception) {
       throw new InvalidToken('unknown_key', 'The hub\'s key isn\'t valid base64url.');
     }
     if (strlen($modulus) * 8 < self::MIN_BITS || $exponent === '') {

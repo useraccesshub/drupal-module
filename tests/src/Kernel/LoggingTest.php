@@ -7,13 +7,10 @@ namespace Drupal\Tests\useraccesshub\Kernel;
 use Drupal\Core\Form\FormState;
 use Drupal\Core\Logger\RfcLogLevel;
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\useraccesshub\Traits\LegacySchema;
 use Drupal\useraccesshub\Accounts;
-use Drupal\useraccesshub\EventSubscriber\SettingsLog;
 use Drupal\user\Entity\Role;
 use Drupal\user\Form\UserLoginForm;
-use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Psr\Log\AbstractLogger;
 
 /**
@@ -21,28 +18,26 @@ use Psr\Log\AbstractLogger;
  *
  * @group useraccesshub
  */
-#[CoversClass(SettingsLog::class)]
-#[Group('useraccesshub')]
-#[RunTestsInSeparateProcesses]
 final class LoggingTest extends KernelTestBase {
 
+  use LegacySchema;
   /**
    * {@inheritdoc}
    */
   protected static $modules = ['system', 'user', 'useraccesshub'];
-
   /**
    * What was logged: channel, level and message.
    *
    * @var list<array{channel: string, level: string, message: string}>
    */
-  private static array $logged = [];
+  private static $logged = [];
 
   /**
    * {@inheritdoc}
    */
   protected function setUp(): void {
     parent::setUp();
+    $this->installLegacySchema();
     $this->installEntitySchema('user');
     $this->installSchema('useraccesshub', [Accounts::TABLE]);
     $this->installSchema('user', ['users_data']);
@@ -61,8 +56,10 @@ final class LoggingTest extends KernelTestBase {
        * @param array<string, mixed> $context
        *   The context.
        */
-      public function log($level, string|\Stringable $message, array $context = []): void {
-        $placeholders = array_filter($context, fn (string $key): bool => str_starts_with($key, '@'), ARRAY_FILTER_USE_KEY);
+      public function log($level, $message, array $context = []): void {
+        $placeholders = array_filter($context, function (string $key): bool {
+            return strncmp($key, '@', strlen('@')) === 0;
+        }, ARRAY_FILTER_USE_KEY);
         LoggingTest::record((string) ($context['channel'] ?? ''), (string) $level, strtr((string) $message, array_map('strval', $placeholders)));
       }
 
@@ -125,8 +122,12 @@ final class LoggingTest extends KernelTestBase {
    */
   private function messages(): array {
     return array_values(array_map(
-      fn (array $entry): string => $entry['message'],
-      array_filter(self::$logged, fn (array $entry): bool => $entry['channel'] === 'useraccesshub'),
+      function (array $entry): string {
+          return $entry['message'];
+      },
+      array_filter(self::$logged, function (array $entry): bool {
+          return $entry['channel'] === 'useraccesshub';
+      }),
     ));
   }
 

@@ -5,46 +5,42 @@ declare(strict_types=1);
 namespace Drupal\Tests\useraccesshub\Kernel;
 
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\useraccesshub\Traits\LegacySchema;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\useraccesshub\Accounts;
 use Drupal\useraccesshub\SignInRefused;
 use Drupal\user\Entity\Role;
 use Drupal\user\Entity\User;
 use Drupal\user\UserInterface;
-use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Linking accounts to hub users, and applying changes in order.
  *
  * @group useraccesshub
  */
-#[CoversClass(Accounts::class)]
-#[Group('useraccesshub')]
-#[RunTestsInSeparateProcesses]
 final class AccountsTest extends KernelTestBase {
 
+  use LegacySchema;
   use UserCreationTrait;
-
   /**
    * {@inheritdoc}
    */
   protected static $modules = ['system', 'user', 'useraccesshub'];
-
   private const JO = 'uahu_0000000000000000000000000j';
   private const SAM = 'uahu_000000000000000000000000sa';
-
   /**
    * The service under test.
+   *
+   * @var \Drupal\useraccesshub\Accounts
    */
-  private Accounts $accounts;
+  private $accounts;
 
   /**
    * {@inheritdoc}
    */
   protected function setUp(): void {
     parent::setUp();
+    $this->installLegacySchema();
     $this->installEntitySchema('user');
     $this->installSchema('useraccesshub', [Accounts::TABLE]);
     $this->installSchema('user', ['users_data']);
@@ -111,8 +107,8 @@ final class AccountsTest extends KernelTestBase {
     $hash = $admin->getPassword();
     $account = $this->accounts->signIn($this->claims(['roles' => ['editor']]));
     $this->assertSame('1', (string) $account->id());
-    $this->assertNotSame($hash, User::load(1)?->getPassword(), 'The password is replaced.');
-    $this->assertSame(['authenticated', 'local', 'editor'], User::load(1)?->getRoles(), 'Other roles are kept.');
+    $this->assertNotSame($hash, User::load(1)->getPassword(), 'The password is replaced.');
+    $this->assertSame(['authenticated', 'local', 'editor'], User::load(1)->getRoles(), 'Other roles are kept.');
 
     // An account already linked to someone else isn't taken over.
     $this->assertRefused('conflict', $this->claims(['sub' => self::SAM]));
@@ -218,7 +214,9 @@ final class AccountsTest extends KernelTestBase {
       'roles' => [],
       'version' => 1,
     ];
-    return array_filter($claims, fn ($value) => $value !== NULL);
+    return array_filter($claims, function ($value) {
+        return $value !== NULL;
+    });
   }
 
   /**

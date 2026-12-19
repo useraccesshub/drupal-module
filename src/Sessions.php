@@ -18,6 +18,34 @@ use Drupal\user\UserInterface;
 final class Sessions {
 
   /**
+   * The session manager.
+   *
+   * @var \Drupal\Core\Session\SessionManagerInterface
+   */
+  private $sessionManager;
+
+  /**
+   * The repository.
+   *
+   * @var object|null
+   */
+  private $repository;
+
+  /**
+   * The login finalizer.
+   *
+   * @var object|null
+   */
+  private $loginFinalizer;
+
+  /**
+   * The logout finalizer.
+   *
+   * @var object|null
+   */
+  private $logoutFinalizer;
+
+  /**
    * Builds the service.
    *
    * @param \Drupal\Core\Session\SessionManagerInterface $sessionManager
@@ -29,12 +57,12 @@ final class Sessions {
    * @param object|null $logoutFinalizer
    *   Core's LogoutFinalizer, from Drupal 11.5.
    */
-  public function __construct(
-    private readonly SessionManagerInterface $sessionManager,
-    private readonly ?object $repository = NULL,
-    private readonly ?object $loginFinalizer = NULL,
-    private readonly ?object $logoutFinalizer = NULL,
-  ) {}
+  public function __construct(SessionManagerInterface $sessionManager, ?object $repository = NULL, ?object $loginFinalizer = NULL, ?object $logoutFinalizer = NULL) {
+    $this->sessionManager = $sessionManager;
+    $this->repository = $repository;
+    $this->loginFinalizer = $loginFinalizer;
+    $this->logoutFinalizer = $logoutFinalizer;
+  }
 
   /**
    * Ends every session of an account.

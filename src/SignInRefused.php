@@ -10,6 +10,13 @@ namespace Drupal\useraccesshub;
 final class SignInRefused extends \RuntimeException {
 
   /**
+   * The reason.
+   *
+   * @var string
+   */
+  public $reason;
+
+  /**
    * Builds the exception.
    *
    * @param string $reason
@@ -18,7 +25,8 @@ final class SignInRefused extends \RuntimeException {
    * @param string $message
    *   What to tell the person on the login page.
    */
-  public function __construct(public readonly string $reason, string $message) {
+  public function __construct(string $reason, string $message) {
+    $this->reason = $reason;
     parent::__construct($message);
   }
 

@@ -12,12 +12,21 @@ use Drupal\Component\Datetime\TimeInterface;
 final class FakeTime implements TimeInterface {
 
   /**
+   * Seconds since the epoch.
+   *
+   * @var int
+   */
+  public $now = 1800000000;
+
+  /**
    * Builds the clock.
    *
    * @param int $now
    *   Seconds since the epoch.
    */
-  public function __construct(public int $now = 1_800_000_000) {}
+  public function __construct(int $now = 1800000000) {
+    $this->now = $now;
+  }
 
   /**
    * {@inheritdoc}

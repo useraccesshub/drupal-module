@@ -6,60 +6,50 @@ namespace Drupal\Tests\useraccesshub\Kernel;
 
 use Drupal\Core\Form\FormState;
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\useraccesshub\Traits\LegacySchema;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\useraccesshub\Accounts;
 use Drupal\useraccesshub\Checks;
 use Drupal\useraccesshub\Connect\Connector;
-use Drupal\useraccesshub\Disconnect;
 use Drupal\useraccesshub\Form\DisconnectForm;
 use Drupal\user\Entity\Role;
 use Drupal\user\UserInterface;
-use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Disconnecting, and what happens to the linked accounts.
  *
  * @group useraccesshub
  */
-#[CoversClass(Disconnect::class)]
-#[CoversClass(DisconnectForm::class)]
-#[Group('useraccesshub')]
-#[RunTestsInSeparateProcesses]
 final class DisconnectTest extends KernelTestBase {
 
+  use LegacySchema;
   use UserCreationTrait;
-
   /**
    * {@inheritdoc}
    */
   protected static $modules = ['system', 'user', 'useraccesshub'];
-
   /**
    * Linked accounts by name: alex and sam active, chris blocked by the hub.
    *
    * @var array<string, \Drupal\user\UserInterface>
    */
-  private array $linked = [];
-
+  private $linked = [];
   /**
    * The administrator disconnecting, also linked.
+   *
+   * @var \Drupal\user\UserInterface
    */
-  private UserInterface $me;
+  private $me;
 
   /**
    * {@inheritdoc}
    */
   protected function setUp(): void {
     parent::setUp();
+    $this->installLegacySchema();
     $this->installEntitySchema('user');
     $this->installSchema('useraccesshub', [Accounts::TABLE]);
     $this->installSchema('user', ['users_data']);
-    // Batches took their IDs from the sequences table before Drupal 10.1.
-    if (version_compare(\Drupal::VERSION, '10.1', '<')) {
-      $this->installSchema('system', ['sequences']);
-    }
     $this->installConfig(['system', 'user', 'useraccesshub']);
     $this->createUser([], 'admin');
     Role::create(['id' => 'editor', 'label' => 'Editor'])->save();
@@ -136,7 +126,9 @@ final class DisconnectTest extends KernelTestBase {
   public function testDelete(): void {
     $disconnect = $this->container->get('useraccesshub.disconnect');
     $delete = $disconnect->disconnect('delete');
-    $expected = array_map(fn (UserInterface $account): int => (int) $account->id(), array_values($this->linked));
+    $expected = array_map(function (UserInterface $account): int {
+        return (int) $account->id();
+    }, array_values($this->linked));
     $this->assertSame($expected, $delete);
     $disconnect->queueDelete($delete);
     $disconnect->processNow();
@@ -152,16 +144,24 @@ final class DisconnectTest extends KernelTestBase {
     $say = function (string $line) use (&$said): void {
       $said[] = $line;
     };
-    $this->assertFalse($disconnect->command('block', fn () => FALSE, $say, $say));
+    $this->assertFalse($disconnect->command('block', function () {
+        return FALSE;
+    }, $say, $say));
     $this->assertSame('uahs_01hzzzzzzzzzzzzzzzzzzzzzzz', $this->config('useraccesshub.settings')->get('site_id'));
     $this->assertStringContainsString('Accounts linked to the hub: 3 (alex, sam, me)', $said[0]);
 
-    $this->assertTrue($disconnect->command('delete', fn () => TRUE, $say, $say));
+    $this->assertTrue($disconnect->command('delete', function () {
+        return TRUE;
+    }, $say, $say));
     $this->assertSame(['me'], array_keys($this->load()));
-    $this->assertFalse($disconnect->command('keep', fn () => TRUE, $say, $say), 'Not connected any more.');
+    $this->assertFalse($disconnect->command('keep', function () {
+        return TRUE;
+    }, $say, $say), 'Not connected any more.');
 
     $this->expectException(\InvalidArgumentException::class);
-    $disconnect->command('remove', fn () => TRUE, $say, $say);
+    $disconnect->command('remove', function () {
+        return TRUE;
+    }, $say, $say);
   }
 
   /**

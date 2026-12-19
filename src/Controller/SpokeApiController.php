@@ -29,6 +29,55 @@ use Symfony\Component\HttpFoundation\Request;
 final class SpokeApiController extends ControllerBase {
 
   /**
+   * The verifier.
+   *
+   * @var \Drupal\useraccesshub\Jwt\TokenVerifier
+   */
+  private $verifier;
+
+  /**
+   * The connection.
+   *
+   * @var \Drupal\useraccesshub\Connection
+   */
+  private $connection;
+
+  /**
+   * The managed roles.
+   *
+   * @var \Drupal\useraccesshub\ManagedRoles
+   */
+  private $managedRoles;
+
+  /**
+   * The checks.
+   *
+   * @var \Drupal\useraccesshub\Checks
+   */
+  private $checks;
+
+  /**
+   * The accounts.
+   *
+   * @var \Drupal\useraccesshub\Accounts
+   */
+  private $accounts;
+
+  /**
+   * The packages.
+   *
+   * @var \Drupal\useraccesshub\Packages
+   */
+  private $packages;
+
+  /**
+   * The logger.
+   *
+   * @var \Psr\Log\LoggerInterface
+   */
+  private $logger;
+
+  /**
    * The largest body accepted, in bytes.
    */
   public const MAX_BYTES = 262144;
@@ -38,20 +87,22 @@ final class SpokeApiController extends ControllerBase {
    */
   public const MAX_CHANGES = 1000;
 
-  public function __construct(
-    private readonly TokenVerifier $verifier,
-    private readonly Connection $connection,
-    private readonly ManagedRoles $managedRoles,
-    private readonly Checks $checks,
-    private readonly Accounts $accounts,
-    private readonly Packages $packages,
-    private readonly LoggerInterface $logger,
-  ) {}
+  public function __construct(TokenVerifier $verifier, Connection $connection, ManagedRoles $managedRoles, Checks $checks, Accounts $accounts, Packages $packages, LoggerInterface $logger) {
+    $this->verifier = $verifier;
+    $this->connection = $connection;
+    $this->managedRoles = $managedRoles;
+    $this->checks = $checks;
+    $this->accounts = $accounts;
+    $this->packages = $packages;
+    $this->logger = $logger;
+  }
 
   /**
    * {@inheritdoc}
+   *
+   * @return static
    */
-  public static function create(ContainerInterface $container): static {
+  public static function create(ContainerInterface $container) {
     return new static(
       $container->get('useraccesshub.token_verifier'),
       $container->get('useraccesshub.connection'),
@@ -97,7 +148,8 @@ final class SpokeApiController extends ControllerBase {
   public function notifications(Request $request): JsonResponse {
     return $this->handle($request, 'notify', function (array $body): JsonResponse {
       $changes = $body['changes'] ?? NULL;
-      if (!is_array($changes) || !array_is_list($changes) || count($changes) > self::MAX_CHANGES) {
+      // A list: keys 0, 1, 2... in order (array_is_list() is PHP 8.1).
+      if (!is_array($changes) || array_values($changes) !== $changes || count($changes) > self::MAX_CHANGES) {
         return $this->error(400, 'invalid_body', 'Send changes as a list of at most ' . self::MAX_CHANGES . '.');
       }
       $applied = 0;
@@ -156,7 +208,7 @@ final class SpokeApiController extends ControllerBase {
     try {
       $body = json_decode((string) $request->getContent(), TRUE, 32, JSON_THROW_ON_ERROR);
     }
-    catch (\JsonException) {
+    catch (\JsonException $exception) {
       return $this->error(400, 'invalid_body', 'The body isn\'t JSON.');
     }
     if (!is_array($body)) {

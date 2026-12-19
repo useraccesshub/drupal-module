@@ -5,17 +5,12 @@ declare(strict_types=1);
 namespace Drupal\Tests\useraccesshub\Kernel;
 
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\useraccesshub\Traits\LegacySchema;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\useraccesshub\Accounts;
 use Drupal\useraccesshub\Origins;
-use Drupal\useraccesshub\Plugin\views\filter\HubStatus;
-use Drupal\useraccesshub\UserForms;
 use Drupal\user\Entity\Role;
-use Drupal\user\UserInterface;
 use Drupal\views\Views;
-use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Route;
 
@@ -24,31 +19,28 @@ use Symfony\Component\Routing\Route;
  *
  * @group useraccesshub
  */
-#[CoversClass(UserForms::class)]
-#[CoversClass(HubStatus::class)]
-#[Group('useraccesshub')]
-#[RunTestsInSeparateProcesses]
 final class UserFormsTest extends KernelTestBase {
 
+  use LegacySchema;
   use UserCreationTrait;
-
   /**
    * {@inheritdoc}
    */
   protected static $modules = ['system', 'user', 'useraccesshub', 'views'];
-
   private const ORIGIN = 'https://shop.example.com';
-
   /**
    * An account linked to the hub.
+   *
+   * @var \Drupal\user\UserInterface
    */
-  private UserInterface $linked;
+  private $linked;
 
   /**
    * {@inheritdoc}
    */
   protected function setUp(): void {
     parent::setUp();
+    $this->installLegacySchema();
     $this->installEntitySchema('user');
     $this->installSchema('useraccesshub', [Accounts::TABLE]);
     $this->installSchema('user', ['users_data']);
@@ -166,7 +158,9 @@ final class UserFormsTest extends KernelTestBase {
     $view->preExecute();
     $view->execute();
     $this->assertArrayHasKey('useraccesshub_status', $view->filter);
-    $uids = array_map(fn ($row) => (int) $row->_entity->id(), $view->result);
+    $uids = array_map(function ($row) {
+        return (int) $row->_entity->id();
+    }, $view->result);
     sort($uids);
     return $uids;
   }

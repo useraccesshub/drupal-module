@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\useraccesshub\Kernel;
 
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\useraccesshub\Traits\LegacySchema;
 use Drupal\Tests\useraccesshub\Traits\FakeTime;
 use Drupal\useraccesshub\Accounts;
 use Drupal\useraccesshub\Checks;
@@ -19,9 +20,6 @@ use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Response;
-use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -31,39 +29,40 @@ use Symfony\Component\HttpFoundation\Request;
  *
  * @group useraccesshub
  */
-#[CoversClass(SpokeApiController::class)]
-#[Group('useraccesshub')]
-#[RunTestsInSeparateProcesses]
 final class SpokeApiTest extends KernelTestBase {
 
+  use LegacySchema;
   /**
    * {@inheritdoc}
    */
   protected static $modules = ['system', 'user', 'useraccesshub'];
-
   private const SITE = 'uahs_01hzzzzzzzzzzzzzzzzzzzzzzz';
   private const ORIGIN = 'https://shop.example.com';
-
   /**
    * The hub's private key.
+   *
+   * @var resource
    */
-  private \OpenSSLAsymmetricKey $private;
-
+  private $private;
   /**
    * The clock.
+   *
+   * @var \Drupal\Tests\useraccesshub\Traits\FakeTime
    */
-  private FakeTime $clock;
-
+  private $clock;
   /**
    * The controller under test.
+   *
+   * @var \Drupal\useraccesshub\Controller\SpokeApiController
    */
-  private SpokeApiController $controller;
+  private $controller;
 
   /**
    * {@inheritdoc}
    */
   protected function setUp(): void {
     parent::setUp();
+    $this->installLegacySchema();
     $this->installEntitySchema('user');
     $this->installSchema('useraccesshub', [Accounts::TABLE]);
     $this->installSchema('user', ['users_data']);
@@ -73,7 +72,7 @@ final class SpokeApiTest extends KernelTestBase {
     $this->config('useraccesshub.settings')->set('site_id', self::SITE)->set('roles', ['editor'])->save();
     $this->clock = new FakeTime();
     $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    $this->assertInstanceOf(\OpenSSLAsymmetricKey::class, $key);
+    $this->assertNotFalse($key);
     $this->private = $key;
     $rsa = openssl_pkey_get_details($key)['rsa'];
     $jwk = [
@@ -152,8 +151,8 @@ final class SpokeApiTest extends KernelTestBase {
     $this->assertSame(['received' => 3, 'applied' => 1], $this->json($response));
     $storage = $this->container->get('entity_type.manager')->getStorage('user');
     $storage->resetCache();
-    $this->assertTrue($storage->load($jo->id())?->hasRole('editor'), 'An older change was ignored.');
-    $this->assertSame(['authenticated', 'editor'], $storage->load($sam->id())?->getRoles(), 'Only managed roles.');
+    $this->assertTrue($storage->load($jo->id())->hasRole('editor'), 'An older change was ignored.');
+    $this->assertSame(['authenticated', 'editor'], $storage->load($sam->id())->getRoles(), 'Only managed roles.');
 
     $removal = ['sub' => 'uahu_0000000000000000000000000j', 'version' => 3, 'blocked' => TRUE];
     $body = (string) json_encode(['changes' => [$removal]]);

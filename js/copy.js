@@ -3,11 +3,16 @@
  * Copy buttons on the User Access Hub settings pages.
  */
 
-((Drupal, once) => {
+((Drupal) => {
   Drupal.behaviors.useraccesshubCopy = {
     attach(context) {
-      once('useraccesshub-copy', '.useraccesshub-copy', context).forEach(
+      // Not core/once, which Drupal 9.0 and 9.1 don't have.
+      context.querySelectorAll('.useraccesshub-copy').forEach(
         (button) => {
+          if (button.dataset.useraccesshubCopy) {
+            return;
+          }
+          button.dataset.useraccesshubCopy = 'attached';
           const target = button.parentElement.querySelector(
             '.useraccesshub-site-id',
           );
@@ -26,4 +31,4 @@
       );
     },
   };
-})(Drupal, once);
+})(Drupal);

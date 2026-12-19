@@ -5,22 +5,18 @@ declare(strict_types=1);
 namespace Drupal\Tests\useraccesshub\Kernel;
 
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\useraccesshub\Traits\LegacySchema;
 use Drupal\useraccesshub\Connection;
 use Drupal\useraccesshub\Hook\Requirements;
-use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Where the hub is, from config and settings.php constants.
  *
  * @group useraccesshub
  */
-#[CoversClass(Connection::class)]
-#[Group('useraccesshub')]
-#[RunTestsInSeparateProcesses]
 final class ConnectionTest extends KernelTestBase {
 
+  use LegacySchema;
   /**
    * {@inheritdoc}
    */
@@ -31,6 +27,7 @@ final class ConnectionTest extends KernelTestBase {
    */
   protected function setUp(): void {
     parent::setUp();
+    $this->installLegacySchema();
     $this->installConfig(['useraccesshub']);
   }
 

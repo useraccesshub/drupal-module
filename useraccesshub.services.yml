@@ -3,45 +3,54 @@ services:
     class: Drupal\useraccesshub\Connection
     factory: ['Drupal\useraccesshub\Connection', 'fromConstants']
     arguments: ['@config.factory']
-  Drupal\useraccesshub\Connection: '@useraccesshub.connection'
+  Drupal\useraccesshub\Connection:
+    alias: useraccesshub.connection
   useraccesshub.key_set:
     class: Drupal\useraccesshub\KeySet
     arguments: ['@useraccesshub.connection', '@http_client', '@cache.default', '@state', '@datetime.time', '@logger.channel.useraccesshub']
-  Drupal\useraccesshub\KeySet: '@useraccesshub.key_set'
+  Drupal\useraccesshub\KeySet:
+    alias: useraccesshub.key_set
   logger.channel.useraccesshub:
     parent: logger.channel_base
     arguments: ['useraccesshub']
   useraccesshub.token_verifier:
     class: Drupal\useraccesshub\Jwt\TokenVerifier
     arguments: ['@useraccesshub.connection', '@useraccesshub.key_set', '@keyvalue.expirable', '@datetime.time', '@useraccesshub.origins']
-  Drupal\useraccesshub\Jwt\TokenVerifier: '@useraccesshub.token_verifier'
+  Drupal\useraccesshub\Jwt\TokenVerifier:
+    alias: useraccesshub.token_verifier
   useraccesshub.connector:
     class: Drupal\useraccesshub\Connect\Connector
     arguments: ['@useraccesshub.connection', '@config.factory', '@keyvalue.expirable', '@state', '@http_client', '@extension.list.module', '@datetime.time', '@logger.channel.useraccesshub', '@useraccesshub.origins', '@useraccesshub.managed_roles']
-  Drupal\useraccesshub\Connect\Connector: '@useraccesshub.connector'
+  Drupal\useraccesshub\Connect\Connector:
+    alias: useraccesshub.connector
   useraccesshub.origins:
     class: Drupal\useraccesshub\Origins
     arguments: ['@state', '@cache_tags.invalidator']
-  Drupal\useraccesshub\Origins: '@useraccesshub.origins'
+  Drupal\useraccesshub\Origins:
+    alias: useraccesshub.origins
   useraccesshub.checks:
     class: Drupal\useraccesshub\Checks
     arguments: ['@useraccesshub.connection', '@useraccesshub.key_set', '@useraccesshub.origins', '@state', '@datetime.time', '@date.formatter', '@string_translation']
-  Drupal\useraccesshub\Checks: '@useraccesshub.checks'
+  Drupal\useraccesshub\Checks:
+    alias: useraccesshub.checks
   useraccesshub.managed_roles:
     class: Drupal\useraccesshub\ManagedRoles
     arguments: ['@config.factory', '@entity_type.manager', '@state', '@datetime.time']
-  Drupal\useraccesshub\ManagedRoles: '@useraccesshub.managed_roles'
+  Drupal\useraccesshub\ManagedRoles:
+    alias: useraccesshub.managed_roles
   useraccesshub.accounts:
     class: Drupal\useraccesshub\Accounts
-    arguments: ['@database', '@entity_type.manager', '@useraccesshub.managed_roles', '@password_generator', '@useraccesshub.sessions', '@datetime.time', '@logger.channel.useraccesshub']
-  Drupal\useraccesshub\Accounts: '@useraccesshub.accounts'
+    arguments: ['@database', '@entity_type.manager', '@useraccesshub.managed_roles', '@useraccesshub.sessions', '@datetime.time', '@logger.channel.useraccesshub']
+  Drupal\useraccesshub\Accounts:
+    alias: useraccesshub.accounts
   useraccesshub.sessions:
     class: Drupal\useraccesshub\Sessions
     arguments: ['@session_manager', '@?Drupal\Core\Session\UserSessionRepositoryInterface', '@?Drupal\user\LoginFinalizer', '@?Drupal\user\LogoutFinalizer']
   useraccesshub.sign_in:
     class: Drupal\useraccesshub\SignIn
     arguments: ['@useraccesshub.connection', '@useraccesshub.connector', '@useraccesshub.token_verifier', '@useraccesshub.accounts', '@keyvalue.expirable', '@config.factory', '@datetime.time', '@logger.channel.useraccesshub']
-  Drupal\useraccesshub\SignIn: '@useraccesshub.sign_in'
+  Drupal\useraccesshub\SignIn:
+    alias: useraccesshub.sign_in
   useraccesshub.session_guard:
     class: Drupal\useraccesshub\EventSubscriber\SessionGuard
     arguments: ['@current_user', '@useraccesshub.accounts', '@config.factory', '@useraccesshub.sessions', '@datetime.time', '@logger.channel.useraccesshub']
@@ -56,7 +65,8 @@ services:
   useraccesshub.disconnect:
     class: Drupal\useraccesshub\Disconnect
     arguments: ['@config.factory', '@useraccesshub.accounts', '@useraccesshub.origins', '@state', '@keyvalue.expirable', '@entity_type.manager', '@useraccesshub.sessions', '@current_user', '@request_stack', '@logger.channel.useraccesshub', '@?Drupal\user\AccountCancellation']
-  Drupal\useraccesshub\Disconnect: '@useraccesshub.disconnect'
+  Drupal\useraccesshub\Disconnect:
+    alias: useraccesshub.disconnect
   useraccesshub.settings_log:
     class: Drupal\useraccesshub\EventSubscriber\SettingsLog
     arguments: ['@logger.channel.useraccesshub']

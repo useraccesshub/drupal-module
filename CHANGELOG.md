@@ -1,5 +1,13 @@
 # Changelog
 
+## User Access Hub 3.1.0, unreleased
+
+- The 3.1 line: the same as 3.2.0 for Drupal 9 and 10, on PHP 7.3 or later.
+- `drush uah:disconnect` is declared in `drush.services.yml` for Drush 10 to 13, and Drupal 11's command and requirements classes are left out.
+- New accounts' random passwords come from `Crypt` rather than the `password_generator` service (Drupal 9.1), and the copy button doesn't need `core/once` (Drupal 9.2).
+- Works on Drupal 9.0: service aliases in their long form, the People filter's database injected, and the session check asks for the master request where Symfony 4.4 has no main one.
+- Tested on Drupal 9.0, 9.5, 10.0 and 10.6, with Drush 10 to 13.
+
 ## User Access Hub 3.2.0, unreleased
 
 - The 3.2 line: the same as 3.3.0 for Drupal 10 and 11, on PHP 8.1 or later.

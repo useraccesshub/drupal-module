@@ -23,12 +23,14 @@ final class FakeHub {
 
   /**
    * The hub's private key.
+   *
+   * @var resource
    */
-  private \OpenSSLAsymmetricKey $key;
+  private $key;
 
   public function __construct() {
     $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    if (!$key instanceof \OpenSSLAsymmetricKey) {
+    if ($key === FALSE) {
       throw new \RuntimeException('Could not make a key.');
     }
     $this->key = $key;

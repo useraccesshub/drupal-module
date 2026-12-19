@@ -21,6 +21,34 @@ use Drupal\user\RoleInterface;
 final class ManagedRoles {
 
   /**
+   * The config factory.
+   *
+   * @var \Drupal\Core\Config\ConfigFactoryInterface
+   */
+  private $configFactory;
+
+  /**
+   * The entity type manager.
+   *
+   * @var \Drupal\Core\Entity\EntityTypeManagerInterface
+   */
+  private $entityTypeManager;
+
+  /**
+   * The state.
+   *
+   * @var \Drupal\Core\State\StateInterface
+   */
+  private $state;
+
+  /**
+   * The time.
+   *
+   * @var \Drupal\Component\Datetime\TimeInterface
+   */
+  private $time;
+
+  /**
    * State key: when the hub last read the list.
    */
   public const STATE_READ = 'useraccesshub.roles_read';
@@ -30,12 +58,12 @@ final class ManagedRoles {
    */
   public const BUILT_IN = [AccountInterface::ANONYMOUS_ROLE, AccountInterface::AUTHENTICATED_ROLE];
 
-  public function __construct(
-    private readonly ConfigFactoryInterface $configFactory,
-    private readonly EntityTypeManagerInterface $entityTypeManager,
-    private readonly StateInterface $state,
-    private readonly TimeInterface $time,
-  ) {}
+  public function __construct(ConfigFactoryInterface $configFactory, EntityTypeManagerInterface $entityTypeManager, StateInterface $state, TimeInterface $time) {
+    $this->configFactory = $configFactory;
+    $this->entityTypeManager = $entityTypeManager;
+    $this->state = $state;
+    $this->time = $time;
+  }
 
   /**
    * The managed role IDs that exist, in the site's role order.
@@ -46,7 +74,9 @@ final class ManagedRoles {
   public function ids(): array {
     $managed = $this->configFactory->get('useraccesshub.settings')->get('roles');
     $managed = is_array($managed) ? $managed : [];
-    return array_values(array_filter(array_keys($this->available()), fn (string $id) => in_array($id, $managed, TRUE)));
+    return array_values(array_filter(array_keys($this->available()), function (string $id) use ($managed) {
+        return in_array($id, $managed, TRUE);
+    }));
   }
 
   /**
@@ -60,7 +90,9 @@ final class ManagedRoles {
    */
   public function filter(array $roles): array {
     $managed = $this->ids();
-    return array_values(array_unique(array_filter($roles, fn ($role) => is_string($role) && in_array($role, $managed, TRUE))));
+    return array_values(array_unique(array_filter($roles, function ($role) use ($managed) {
+        return is_string($role) && in_array($role, $managed, TRUE);
+    })));
   }
 
   /**
@@ -71,11 +103,13 @@ final class ManagedRoles {
    */
   public function report(): array {
     $available = $this->available();
-    return array_map(fn (string $id) => [
-      'machine_name' => $id,
-      'label' => $available[$id],
-      'admin_level' => FALSE,
-    ], $this->ids());
+    return array_map(function (string $id) use ($available) {
+        return [
+          'machine_name' => $id,
+          'label' => $available[$id],
+          'admin_level' => FALSE,
+        ];
+    }, $this->ids());
   }
 
   /**
@@ -87,9 +121,13 @@ final class ManagedRoles {
   public function available(): array {
     $entities = array_filter(
       $this->entityTypeManager->getStorage('user_role')->loadMultiple(),
-      fn (RoleInterface $role) => !in_array($role->id(), self::BUILT_IN, TRUE),
+      function (RoleInterface $role) {
+          return !in_array($role->id(), self::BUILT_IN, TRUE);
+      },
     );
-    uasort($entities, fn (RoleInterface $a, RoleInterface $b) => $a->getWeight() <=> $b->getWeight());
+    uasort($entities, function (RoleInterface $a, RoleInterface $b) {
+        return $a->getWeight() <=> $b->getWeight();
+    });
     $roles = [];
     foreach ($entities as $role) {
       $roles[(string) $role->id()] = (string) $role->label();

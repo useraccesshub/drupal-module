@@ -7,7 +7,6 @@ namespace Drupal\useraccesshub;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\KeyValueStore\KeyValueExpirableFactoryInterface;
-use Drupal\Core\Routing\RouteObjectInterface;
 use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\Core\State\StateInterface;
 use Drupal\useraccesshub\Connect\Connector;
@@ -29,6 +28,83 @@ use Symfony\Component\Routing\Route;
 final class Disconnect {
 
   /**
+   * The config factory.
+   *
+   * @var \Drupal\Core\Config\ConfigFactoryInterface
+   */
+  private $configFactory;
+
+  /**
+   * The accounts.
+   *
+   * @var \Drupal\useraccesshub\Accounts
+   */
+  private $accounts;
+
+  /**
+   * The origins.
+   *
+   * @var \Drupal\useraccesshub\Origins
+   */
+  private $origins;
+
+  /**
+   * The state.
+   *
+   * @var \Drupal\Core\State\StateInterface
+   */
+  private $state;
+
+  /**
+   * The key value expirable.
+   *
+   * @var \Drupal\Core\KeyValueStore\KeyValueExpirableFactoryInterface
+   */
+  private $keyValueExpirable;
+
+  /**
+   * The entity type manager.
+   *
+   * @var \Drupal\Core\Entity\EntityTypeManagerInterface
+   */
+  private $entityTypeManager;
+
+  /**
+   * The sessions.
+   *
+   * @var \Drupal\useraccesshub\Sessions
+   */
+  private $sessions;
+
+  /**
+   * The current user.
+   *
+   * @var \Drupal\Core\Session\AccountProxyInterface
+   */
+  private $currentUser;
+
+  /**
+   * The request stack.
+   *
+   * @var \Symfony\Component\HttpFoundation\RequestStack
+   */
+  private $requestStack;
+
+  /**
+   * The logger.
+   *
+   * @var \Psr\Log\LoggerInterface
+   */
+  private $logger;
+
+  /**
+   * The account cancellation.
+   *
+   * @var object|null
+   */
+  private $accountCancellation;
+
+  /**
    * What can happen to the linked accounts.
    */
   public const ACCOUNTS = ['keep', 'block', 'delete'];
@@ -38,19 +114,19 @@ final class Disconnect {
    *
    * The last argument is core's AccountCancellation, from Drupal 11.5.
    */
-  public function __construct(
-    private readonly ConfigFactoryInterface $configFactory,
-    private readonly Accounts $accounts,
-    private readonly Origins $origins,
-    private readonly StateInterface $state,
-    private readonly KeyValueExpirableFactoryInterface $keyValueExpirable,
-    private readonly EntityTypeManagerInterface $entityTypeManager,
-    private readonly Sessions $sessions,
-    private readonly AccountProxyInterface $currentUser,
-    private readonly RequestStack $requestStack,
-    private readonly LoggerInterface $logger,
-    private readonly ?object $accountCancellation = NULL,
-  ) {}
+  public function __construct(ConfigFactoryInterface $configFactory, Accounts $accounts, Origins $origins, StateInterface $state, KeyValueExpirableFactoryInterface $keyValueExpirable, EntityTypeManagerInterface $entityTypeManager, Sessions $sessions, AccountProxyInterface $currentUser, RequestStack $requestStack, LoggerInterface $logger, ?object $accountCancellation = NULL) {
+    $this->configFactory = $configFactory;
+    $this->accounts = $accounts;
+    $this->origins = $origins;
+    $this->state = $state;
+    $this->keyValueExpirable = $keyValueExpirable;
+    $this->entityTypeManager = $entityTypeManager;
+    $this->sessions = $sessions;
+    $this->currentUser = $currentUser;
+    $this->requestStack = $requestStack;
+    $this->logger = $logger;
+    $this->accountCancellation = $accountCancellation;
+  }
 
   /**
    * The linked accounts, for the question: names by uid.
@@ -106,13 +182,14 @@ final class Disconnect {
     elseif ($accounts === 'delete') {
       $delete = array_keys(array_diff_key($linked['active'] + $linked['blocked'], $linked['spared']));
     }
+    $what = [
+      'keep' => 'kept as normal accounts',
+      'block' => 'blocked ' . (implode(', ', $blocked) ?: 'none'),
+      'delete' => count($delete) . ' to be deleted, their content attributed to Anonymous',
+    ];
     $this->logger->warning('Disconnected from User Access Hub. Linked accounts: @count, @what.', [
       '@count' => count($linked['active']) + count($linked['blocked']),
-      '@what' => match ($accounts) {
-        'keep' => 'kept as normal accounts',
-        'block' => 'blocked ' . (implode(', ', $blocked) ?: 'none'),
-        'delete' => count($delete) . ' to be deleted, their content attributed to Anonymous',
-      },
+      '@what' => $what[$accounts],
     ]);
     return $delete;
   }
@@ -194,9 +271,10 @@ final class Disconnect {
     // batch_process() builds a URL from the current route, which a command
     // line request has none of.
     $request = $this->requestStack->getCurrentRequest();
-    if ($request !== NULL && !$request->attributes->has(RouteObjectInterface::ROUTE_OBJECT)) {
-      $request->attributes->set(RouteObjectInterface::ROUTE_OBJECT, new Route('<none>'));
-      $request->attributes->set(RouteObjectInterface::ROUTE_NAME, '<none>');
+    // RouteObjectInterface's keys: the interface moved into core in 9.1.
+    if ($request !== NULL && !$request->attributes->has('_route_object')) {
+      $request->attributes->set('_route_object', new Route('<none>'));
+      $request->attributes->set('_route', '<none>');
     }
     batch_process();
   }

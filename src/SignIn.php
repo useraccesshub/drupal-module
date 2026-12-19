@@ -28,6 +28,62 @@ use Symfony\Component\HttpFoundation\Request;
 final class SignIn {
 
   /**
+   * The connection.
+   *
+   * @var \Drupal\useraccesshub\Connection
+   */
+  private $connection;
+
+  /**
+   * The connector.
+   *
+   * @var \Drupal\useraccesshub\Connect\Connector
+   */
+  private $connector;
+
+  /**
+   * The verifier.
+   *
+   * @var \Drupal\useraccesshub\Jwt\TokenVerifier
+   */
+  private $verifier;
+
+  /**
+   * The accounts.
+   *
+   * @var \Drupal\useraccesshub\Accounts
+   */
+  private $accounts;
+
+  /**
+   * The key value.
+   *
+   * @var \Drupal\Core\KeyValueStore\KeyValueExpirableFactoryInterface
+   */
+  private $keyValue;
+
+  /**
+   * The config factory.
+   *
+   * @var \Drupal\Core\Config\ConfigFactoryInterface
+   */
+  private $configFactory;
+
+  /**
+   * The time.
+   *
+   * @var \Drupal\Component\Datetime\TimeInterface
+   */
+  private $time;
+
+  /**
+   * The logger.
+   *
+   * @var \Psr\Log\LoggerInterface
+   */
+  private $logger;
+
+  /**
    * The state cookie.
    */
   public const COOKIE = 'useraccesshub_state';
@@ -57,16 +113,16 @@ final class SignIn {
    */
   public const MAX_CHANGES = 200;
 
-  public function __construct(
-    private readonly Connection $connection,
-    private readonly Connector $connector,
-    private readonly TokenVerifier $verifier,
-    private readonly Accounts $accounts,
-    private readonly KeyValueExpirableFactoryInterface $keyValue,
-    private readonly ConfigFactoryInterface $configFactory,
-    private readonly TimeInterface $time,
-    private readonly LoggerInterface $logger,
-  ) {}
+  public function __construct(Connection $connection, Connector $connector, TokenVerifier $verifier, Accounts $accounts, KeyValueExpirableFactoryInterface $keyValue, ConfigFactoryInterface $configFactory, TimeInterface $time, LoggerInterface $logger) {
+    $this->connection = $connection;
+    $this->connector = $connector;
+    $this->verifier = $verifier;
+    $this->accounts = $accounts;
+    $this->keyValue = $keyValue;
+    $this->configFactory = $configFactory;
+    $this->time = $time;
+    $this->logger = $logger;
+  }
 
   /**
    * Starts a sign-in: the hub URL and the state cookie.
@@ -160,8 +216,11 @@ final class SignIn {
 
   /**
    * A path on this site to return to, else the after-login path.
+   *
+   * @param mixed $path
+   *   The path asked for, from the request.
    */
-  public function returnTo(mixed $path): string {
+  public function returnTo($path): string {
     if (is_string($path) && strlen($path) <= 2048 && preg_match('#^/(?![/\\\\])[^\s]*$#', $path)) {
       return $path;
     }

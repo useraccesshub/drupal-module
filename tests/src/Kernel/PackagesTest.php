@@ -6,20 +6,13 @@ namespace Drupal\Tests\useraccesshub\Kernel;
 
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\useraccesshub\Packages;
-use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Packages grouped by project, custom code marked.
  *
  * @group useraccesshub
  */
-#[CoversClass(Packages::class)]
-#[Group('useraccesshub')]
-#[RunTestsInSeparateProcesses]
 final class PackagesTest extends KernelTestBase {
-
   /**
    * {@inheritdoc}
    */
@@ -49,7 +42,7 @@ final class PackagesTest extends KernelTestBase {
       ['contrib', 'module', '2.1.0', FALSE, ['contrib', 'contrib_sub']],
       ['contrib', 'theme', '1.0.0', FALSE, ['contrib']],
       ['my_custom', 'module', NULL, TRUE, ['my_custom']],
-    ], array_map(array_values(...), $report));
+    ], array_map(\Closure::fromCallable('array_values'), $report));
     $this->assertSame(['name', 'type', 'version', 'custom', 'includes'], array_keys($report[0]));
   }
 

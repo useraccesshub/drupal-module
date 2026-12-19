@@ -35,6 +35,48 @@ use Symfony\Component\HttpKernel\KernelEvents;
  */
 final class SessionGuard implements EventSubscriberInterface {
 
+  /**
+   * The current user.
+   *
+   * @var \Drupal\Core\Session\AccountProxyInterface
+   */
+  private $currentUser;
+
+  /**
+   * The accounts.
+   *
+   * @var \Drupal\useraccesshub\Accounts
+   */
+  private $accounts;
+
+  /**
+   * The config factory.
+   *
+   * @var \Drupal\Core\Config\ConfigFactoryInterface
+   */
+  private $configFactory;
+
+  /**
+   * The sessions.
+   *
+   * @var \Drupal\useraccesshub\Sessions
+   */
+  private $sessions;
+
+  /**
+   * The time.
+   *
+   * @var \Drupal\Component\Datetime\TimeInterface
+   */
+  private $time;
+
+  /**
+   * The logger.
+   *
+   * @var \Psr\Log\LoggerInterface
+   */
+  private $logger;
+
   use StringTranslationTrait;
 
   /**
@@ -52,14 +94,14 @@ final class SessionGuard implements EventSubscriberInterface {
    */
   private const SIGN_IN_ROUTES = ['useraccesshub.sso_start', 'useraccesshub.sso', 'user.logout', 'user.logout.confirm'];
 
-  public function __construct(
-    private readonly AccountProxyInterface $currentUser,
-    private readonly Accounts $accounts,
-    private readonly ConfigFactoryInterface $configFactory,
-    private readonly Sessions $sessions,
-    private readonly TimeInterface $time,
-    private readonly LoggerInterface $logger,
-  ) {}
+  public function __construct(AccountProxyInterface $currentUser, Accounts $accounts, ConfigFactoryInterface $configFactory, Sessions $sessions, TimeInterface $time, LoggerInterface $logger) {
+    $this->currentUser = $currentUser;
+    $this->accounts = $accounts;
+    $this->configFactory = $configFactory;
+    $this->sessions = $sessions;
+    $this->time = $time;
+    $this->logger = $logger;
+  }
 
   /**
    * {@inheritdoc}
@@ -73,7 +115,10 @@ final class SessionGuard implements EventSubscriberInterface {
    * Checks a linked account's session.
    */
   public function onRequest(RequestEvent $event): void {
-    if (!$event->isMainRequest() || $this->currentUser->isAnonymous()) {
+    // isMainRequest() is Symfony 5.3's name; Drupal 9 has Symfony 4.4.
+    // @phpstan-ignore method.notFound
+    $main = method_exists($event, 'isMainRequest') ? $event->isMainRequest() : $event->isMasterRequest();
+    if (!$main || $this->currentUser->isAnonymous()) {
       return;
     }
     $uid = (int) $this->currentUser->id();
@@ -120,12 +165,19 @@ final class SessionGuard implements EventSubscriberInterface {
    *   The reason: ended, break_glass or not_hub.
    */
   public static function message(string $problem): ?TranslatableMarkup {
-    return match ($problem) {
-      'ended' => new TranslatableMarkup('Your login session ended. Log in with User Access Hub again.'),
-      'break_glass' => new TranslatableMarkup('Your one-time login session ended after an hour.'),
-      'not_hub' => new TranslatableMarkup('This account logs in through User Access Hub, so you were logged out. Use Log in with User Access Hub.'),
-      default => NULL,
-    };
+    switch ($problem) {
+      case 'ended':
+        return new TranslatableMarkup('Your login session ended. Log in with User Access Hub again.');
+
+      case 'break_glass':
+        return new TranslatableMarkup('Your one-time login session ended after an hour.');
+
+      case 'not_hub':
+        return new TranslatableMarkup('This account logs in through User Access Hub, so you were logged out. Use Log in with User Access Hub.');
+
+      default:
+        return NULL;
+    }
   }
 
   /**
@@ -136,7 +188,7 @@ final class SessionGuard implements EventSubscriberInterface {
    * @param string $sub
    *   The account's hub user.
    */
-  private function problem(mixed $mark, string $sub): ?string {
+  private function problem($mark, string $sub): ?string {
     $now = $this->time->getCurrentTime();
     if (is_array($mark) && is_int($mark['sso'] ?? NULL) && ($mark['sub'] ?? NULL) === $sub) {
       $lifetime = $this->configFactory->get('useraccesshub.settings')->get('session_lifetime');

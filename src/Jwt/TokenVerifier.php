@@ -26,6 +26,41 @@ use Symfony\Component\HttpFoundation\Request;
 final class TokenVerifier {
 
   /**
+   * The connection.
+   *
+   * @var \Drupal\useraccesshub\Connection
+   */
+  private $connection;
+
+  /**
+   * The key set.
+   *
+   * @var \Drupal\useraccesshub\KeySet
+   */
+  private $keySet;
+
+  /**
+   * The key value.
+   *
+   * @var \Drupal\Core\KeyValueStore\KeyValueExpirableFactoryInterface
+   */
+  private $keyValue;
+
+  /**
+   * The time.
+   *
+   * @var \Drupal\Component\Datetime\TimeInterface
+   */
+  private $time;
+
+  /**
+   * The origins.
+   *
+   * @var \Drupal\useraccesshub\Origins
+   */
+  private $origins;
+
+  /**
    * Clock leeway, in seconds.
    */
   public const LEEWAY = 30;
@@ -51,13 +86,13 @@ final class TokenVerifier {
    */
   public const JTI_COLLECTION = 'useraccesshub.jti';
 
-  public function __construct(
-    private readonly Connection $connection,
-    private readonly KeySet $keySet,
-    private readonly KeyValueExpirableFactoryInterface $keyValue,
-    private readonly TimeInterface $time,
-    private readonly Origins $origins,
-  ) {}
+  public function __construct(Connection $connection, KeySet $keySet, KeyValueExpirableFactoryInterface $keyValue, TimeInterface $time, Origins $origins) {
+    $this->connection = $connection;
+    $this->keySet = $keySet;
+    $this->keyValue = $keyValue;
+    $this->time = $time;
+    $this->origins = $origins;
+  }
 
   /**
    * Verifies a token and returns its claims.
@@ -194,7 +229,7 @@ final class TokenVerifier {
       $claims = json_decode(Base64Url::decode($parts[1]), TRUE, 16, JSON_THROW_ON_ERROR);
       $signature = Base64Url::decode($parts[2]);
     }
-    catch (\JsonException | \InvalidArgumentException) {
+    catch (\JsonException | \InvalidArgumentException $exception) {
       throw new InvalidToken('malformed', 'The token isn\'t valid base64url JSON.');
     }
     if (!is_array($header) || !is_array($claims) || $signature === '') {

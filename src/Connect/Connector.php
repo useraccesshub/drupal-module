@@ -35,6 +35,76 @@ use Symfony\Component\HttpFoundation\Request;
 final class Connector {
 
   /**
+   * The connection.
+   *
+   * @var \Drupal\useraccesshub\Connection
+   */
+  private $connection;
+
+  /**
+   * The config factory.
+   *
+   * @var \Drupal\Core\Config\ConfigFactoryInterface
+   */
+  private $configFactory;
+
+  /**
+   * The key value.
+   *
+   * @var \Drupal\Core\KeyValueStore\KeyValueExpirableFactoryInterface
+   */
+  private $keyValue;
+
+  /**
+   * The state.
+   *
+   * @var \Drupal\Core\State\StateInterface
+   */
+  private $state;
+
+  /**
+   * The HTTP client.
+   *
+   * @var \GuzzleHttp\ClientInterface
+   */
+  private $httpClient;
+
+  /**
+   * The module list.
+   *
+   * @var \Drupal\Core\Extension\ModuleExtensionList
+   */
+  private $moduleList;
+
+  /**
+   * The time.
+   *
+   * @var \Drupal\Component\Datetime\TimeInterface
+   */
+  private $time;
+
+  /**
+   * The logger.
+   *
+   * @var \Psr\Log\LoggerInterface
+   */
+  private $logger;
+
+  /**
+   * The origins.
+   *
+   * @var \Drupal\useraccesshub\Origins
+   */
+  private $origins;
+
+  /**
+   * The managed roles.
+   *
+   * @var \Drupal\useraccesshub\ManagedRoles
+   */
+  private $managedRoles;
+
+  /**
    * How long a started connection can be finished, in seconds.
    */
   public const LIFETIME = 3600;
@@ -54,18 +124,18 @@ final class Connector {
    */
   public const STATE_CONNECTED = 'useraccesshub.connected';
 
-  public function __construct(
-    private readonly Connection $connection,
-    private readonly ConfigFactoryInterface $configFactory,
-    private readonly KeyValueExpirableFactoryInterface $keyValue,
-    private readonly StateInterface $state,
-    private readonly ClientInterface $httpClient,
-    private readonly ModuleExtensionList $moduleList,
-    private readonly TimeInterface $time,
-    private readonly LoggerInterface $logger,
-    private readonly Origins $origins,
-    private readonly ManagedRoles $managedRoles,
-  ) {}
+  public function __construct(Connection $connection, ConfigFactoryInterface $configFactory, KeyValueExpirableFactoryInterface $keyValue, StateInterface $state, ClientInterface $httpClient, ModuleExtensionList $moduleList, TimeInterface $time, LoggerInterface $logger, Origins $origins, ManagedRoles $managedRoles) {
+    $this->connection = $connection;
+    $this->configFactory = $configFactory;
+    $this->keyValue = $keyValue;
+    $this->state = $state;
+    $this->httpClient = $httpClient;
+    $this->moduleList = $moduleList;
+    $this->time = $time;
+    $this->logger = $logger;
+    $this->origins = $origins;
+    $this->managedRoles = $managedRoles;
+  }
 
   /**
    * This site's state at an address.
@@ -274,10 +344,12 @@ final class Connector {
     }
     $fields = ['site', 'environment', 'group', 'issuer', 'keys_url', 'hub_url'];
     $valid = is_array($body)
-      && count(array_filter($fields, fn ($field) => is_string($body[$field] ?? NULL))) === count($fields)
+      && count(array_filter($fields, function ($field) use ($body) {
+          return is_string($body[$field] ?? NULL);
+      })) === count($fields)
       && preg_match(Connection::SITE_ID_PATTERN, $body['site'])
-      && str_starts_with($body['issuer'], 'http')
-      && str_starts_with($body['keys_url'], 'http');
+      && strncmp($body['issuer'], 'http', strlen('http')) === 0
+      && strncmp($body['keys_url'], 'http', strlen('http')) === 0;
     if (!$valid) {
       throw new ConnectFailed('refused', 'User Access Hub\'s answer wasn\'t in the expected format.');
     }

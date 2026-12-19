@@ -1,10 +1,10 @@
 ################
 # drupal.org's GitLab CI templates: https://project.pages.drupalcode.org/gitlab_templates/
 #
-# The 3.2 line supports Drupal 10 and 11: the templates' current core (11)
-# with its previous and next minor, and the previous major (10). PHPStan runs
-# at level 6 as PHP 8.1, the line's lowest (phpstan.neon sets phpVersion).
-# Drupal 12 is the 3.3 line's.
+# The 3.1 line supports Drupal 9 and 10. The templates no longer test Drupal
+# 9, so they test the line's Drupal 10; Drupal 9.0 on PHP 7.3 and 10.6 run in
+# the project's own CI on GitHub. PHPStan runs at level 6 as PHP 7.3, the
+# line's lowest (phpstan.neon sets phpVersion).
 ################
 include:
   - project: $_GITLAB_TEMPLATES_REPO
@@ -15,9 +15,9 @@ include:
       - '/includes/include.drupalci.workflows.yml'
 
 variables:
-  OPT_IN_TEST_PREVIOUS_MAJOR: '1'
-  _AUTORUN_PREVIOUS_MAJOR: 'all'
+  _TARGET_CORE: '10.6.x'
+  OPT_IN_TEST_PREVIOUS_MAJOR: '0'
   OPT_IN_TEST_PREVIOUS_MINOR: '1'
-  OPT_IN_TEST_NEXT_MINOR: '1'
+  OPT_IN_TEST_NEXT_MINOR: '0'
   OPT_IN_TEST_NEXT_MAJOR: '0'
   _PHPSTAN_LEVEL: '6'

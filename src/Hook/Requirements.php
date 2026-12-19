@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Drupal\useraccesshub\Hook;
 
-use Drupal\Core\Extension\Requirement\RequirementSeverity;
-use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
 use Drupal\useraccesshub\Checks;
@@ -13,22 +11,10 @@ use Drupal\useraccesshub\Checks;
 /**
  * The module's Status report entries.
  *
- * Drupal 11.3 added hook_runtime_requirements() and deprecated
- * hook_requirements(); 11.0 to 11.2 still call useraccesshub_requirements(),
- * which uses the same checks. Severity is RequirementSeverity from 11.2 and
- * the REQUIREMENT_* constants before it (Drupal 12 removed them).
+ * Useraccesshub_requirements() returns these on Drupal 9 and 10, with the
+ * REQUIREMENT_* constants for severity.
  */
 final class Requirements {
-
-  /**
-   * Implements hook_runtime_requirements().
-   *
-   * @phpstan-return array<string, array<string, mixed>>
-   */
-  #[Hook('runtime_requirements')]
-  public function runtime(): array {
-    return self::check(TRUE);
-  }
 
   /**
    * The checks: OpenSSL, and at runtime the connection and its checks.
@@ -101,21 +87,35 @@ final class Requirements {
       }
     }
     return $requirement + [
-      'value' => match ($worst) {
-        'ok' => new TranslatableMarkup('Connected'),
-        'warning' => new TranslatableMarkup('Connected, with warnings'),
-        default => new TranslatableMarkup('Connected, but checks are failing'),
-      },
+      'value' => (function () use ($worst) {
+        switch ($worst) {
+          case 'ok':
+            return new TranslatableMarkup('Connected');
+
+          case 'warning':
+            return new TranslatableMarkup('Connected, with warnings');
+
+          default:
+            return new TranslatableMarkup('Connected, but checks are failing');
+        }
+      })(),
       'description' => $problems === [] ? '' : [
         '#theme' => 'item_list',
         '#items' => $problems,
         '#suffix' => (string) new TranslatableMarkup('See the <a href=":settings">Connection tab</a>.', [':settings' => $settings]),
       ],
-      'severity' => self::severity(match ($worst) {
-        'ok' => 'OK',
-        'warning' => 'Warning',
-        default => 'Error',
-      }),
+      'severity' => self::severity((function () use ($worst) {
+        switch ($worst) {
+          case 'ok':
+            return 'OK';
+
+          case 'warning':
+            return 'Warning';
+
+          default:
+            return 'Error';
+        }
+      })()),
     ];
   }
 
@@ -124,12 +124,12 @@ final class Requirements {
    *
    * @param string $level
    *   Info, OK, Warning or Error.
+   *
+   * @return int
+   *   A REQUIREMENT_* constant.
    */
-  public static function severity(string $level): mixed {
-    if (enum_exists(RequirementSeverity::class)) {
-      return constant(RequirementSeverity::class . '::' . $level);
-    }
-    // Drupal 10 defines the constants in install.inc, which isn't loaded on
+  public static function severity(string $level) {
+    // Drupal defines the constants in install.inc, which isn't loaded on
     // every request.
     if (!defined('REQUIREMENT_OK')) {
       require_once DRUPAL_ROOT . '/core/includes/install.inc';

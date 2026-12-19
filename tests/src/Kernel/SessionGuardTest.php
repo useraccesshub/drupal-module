@@ -7,6 +7,7 @@ namespace Drupal\Tests\useraccesshub\Kernel;
 use Drupal\Core\Form\FormState;
 use Drupal\Core\Test\AssertMailTrait;
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\useraccesshub\Traits\LegacySchema;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\Tests\useraccesshub\Traits\FakeTime;
 use Drupal\useraccesshub\Accounts;
@@ -14,9 +15,6 @@ use Drupal\useraccesshub\EventSubscriber\SessionGuard;
 use Drupal\useraccesshub\SignIn;
 use Drupal\user\Form\UserLoginForm;
 use Drupal\user\UserInterface;
-use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -30,36 +28,40 @@ use Symfony\Component\HttpKernel\HttpKernelInterface;
  *
  * @group useraccesshub
  */
-#[CoversClass(SessionGuard::class)]
-#[Group('useraccesshub')]
-#[RunTestsInSeparateProcesses]
 final class SessionGuardTest extends KernelTestBase {
 
+  use LegacySchema;
   use AssertMailTrait;
   use UserCreationTrait;
-
   /**
    * {@inheritdoc}
    */
   protected static $modules = ['system', 'user', 'useraccesshub'];
-
   private const JO = 'uahu_0000000000000000000000000j';
-
   /**
    * A linked account.
+   *
+   * @var \Drupal\user\UserInterface
    */
-  private UserInterface $linked;
-
+  private $linked;
   /**
    * The clock.
+   *
+   * @var \Drupal\Tests\useraccesshub\Traits\FakeTime
    */
-  private FakeTime $clock;
+  private $clock;
 
   /**
    * {@inheritdoc}
    */
   protected function setUp(): void {
     parent::setUp();
+    $this->installLegacySchema();
+    // Drupal 9.0 destroys a real PHP session at logout (see guard()),
+    // which Drupal's session handler keeps in this table.
+    if (version_compare(\Drupal::VERSION, '9.1', '<')) {
+      $this->installSchema('system', ['sessions']);
+    }
     $this->installEntitySchema('user');
     $this->installSchema('useraccesshub', [Accounts::TABLE]);
     $this->installSchema('user', ['users_data']);
@@ -152,11 +154,11 @@ final class SessionGuardTest extends KernelTestBase {
    * Session-less logins are refused for linked accounts only.
    */
   public function testSessionLess(): void {
-    $event = $this->guard($this->linked, ['sso' => $this->clock->now, 'sub' => self::JO], session: FALSE);
-    $this->assertSame(403, $event->getResponse()?->getStatusCode());
+    $event = $this->guard($this->linked, ['sso' => $this->clock->now, 'sub' => self::JO], 'entity.node.canonical', FALSE);
+    $this->assertSame(403, $event->getResponse()->getStatusCode());
 
     $other = $this->createUser([], 'local');
-    $this->assertNull($this->guard($other, NULL, session: FALSE)->getResponse());
+    $this->assertNull($this->guard($other, NULL, 'entity.node.canonical', FALSE)->getResponse());
     $this->assertNull($this->guard($other, NULL)->getResponse(), 'Unlinked accounts are left alone.');
   }
 
@@ -210,7 +212,7 @@ final class SessionGuardTest extends KernelTestBase {
    * @param bool $session
    *   Whether the account came from the session.
    */
-  private function guard(UserInterface $account, mixed $mark, string $route = 'entity.node.canonical', bool $session = TRUE): RequestEvent {
+  private function guard(UserInterface $account, $mark, string $route = 'entity.node.canonical', bool $session = TRUE): RequestEvent {
     $this->container->get('current_user')->setAccount($account);
     $request = Request::create('/node/1');
     $request->attributes->set('_route', $route);
@@ -223,7 +225,15 @@ final class SessionGuardTest extends KernelTestBase {
     }
     $request->setSession($storage);
     $this->container->get('request_stack')->push($request);
-    $event = new RequestEvent($this->container->get('http_kernel'), $request, HttpKernelInterface::MAIN_REQUEST);
+    // Drupal 9.0's SessionManager::destroy() calls session_destroy() even
+    // on the command line; give it a PHP session to destroy (no cookies, no
+    // headers).
+    if (version_compare(\Drupal::VERSION, '9.1', '<') && session_status() === PHP_SESSION_NONE) {
+      ini_set('session.use_cookies', '0');
+      ini_set('session.cache_limiter', '');
+      session_start();
+    }
+    $event = new RequestEvent($this->container->get('http_kernel'), $request, constant(HttpKernelInterface::class . (defined(HttpKernelInterface::class . '::MAIN_REQUEST') ? '::MAIN_REQUEST' : '::MASTER_REQUEST')));
     $guard = new SessionGuard(
       $this->container->get('current_user'),
       $this->container->get('useraccesshub.accounts'),

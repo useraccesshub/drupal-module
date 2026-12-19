@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace Drupal\useraccesshub\Form;
 
-use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\Core\Form\ConfigFormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Url;
-use Drupal\useraccesshub\ManagedRoles;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
@@ -18,21 +16,27 @@ final class RolesForm extends ConfigFormBase {
 
   /**
    * The managed roles.
+   *
+   * @var \Drupal\useraccesshub\ManagedRoles
    */
-  protected ManagedRoles $managedRoles;
+  protected $managedRoles;
 
   /**
    * The date formatter.
+   *
+   * @var \Drupal\Core\Datetime\DateFormatterInterface
    */
-  protected DateFormatterInterface $dateFormatter;
+  protected $dateFormatter;
 
   /**
    * {@inheritdoc}
    *
    * ConfigFormBase's constructor gained an argument in Drupal 10.2, so the
    * parent builds the form and the services are set after.
+   *
+   * @return static
    */
-  public static function create(ContainerInterface $container): static {
+  public static function create(ContainerInterface $container) {
     $form = parent::create($container);
     $form->managedRoles = $container->get('useraccesshub.managed_roles');
     $form->dateFormatter = $container->get('date.formatter');

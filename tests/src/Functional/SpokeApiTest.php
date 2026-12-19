@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Drupal\Tests\useraccesshub\Functional;
 
 use Drupal\Tests\useraccesshub\Traits\FakeHub;
-use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Psr\Http\Message\ResponseInterface;
 
 /**
@@ -14,8 +12,6 @@ use Psr\Http\Message\ResponseInterface;
  *
  * @group useraccesshub
  */
-#[Group('useraccesshub')]
-#[RunTestsInSeparateProcesses]
 final class SpokeApiTest extends HubTestBase {
 
   /**

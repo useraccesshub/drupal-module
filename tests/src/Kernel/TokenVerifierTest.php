@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\useraccesshub\Kernel;
 
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\useraccesshub\Traits\LegacySchema;
 use Drupal\Tests\useraccesshub\Traits\FakeTime;
 use Drupal\useraccesshub\Connection;
 use Drupal\useraccesshub\Jwt\Base64Url;
@@ -16,9 +17,6 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
-use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -27,59 +25,58 @@ use Symfony\Component\HttpFoundation\Request;
  *
  * @group useraccesshub
  */
-#[CoversClass(TokenVerifier::class)]
-#[Group('useraccesshub')]
-#[RunTestsInSeparateProcesses]
 final class TokenVerifierTest extends KernelTestBase {
 
+  use LegacySchema;
   /**
    * {@inheritdoc}
    */
   protected static $modules = ['system', 'user', 'useraccesshub'];
-
   private const SITE = 'uahs_01HZZZZZZZZZZZZZZZZZZZZZZZ';
   private const ORIGIN = 'https://shop.example.com';
   private const ISSUER = 'https://api.useraccesshub.com';
-
   /**
    * The hub's private key.
+   *
+   * @var resource
    */
-  private \OpenSSLAsymmetricKey $private;
-
+  private $private;
   /**
    * The hub's public key as a JWK.
    *
    * @var array<string, string>
    */
-  private array $jwk;
-
+  private $jwk;
   /**
    * The clock.
+   *
+   * @var \Drupal\Tests\useraccesshub\Traits\FakeTime
    */
-  private FakeTime $clock;
-
+  private $clock;
   /**
    * Requests to the fake key set.
    *
    * @var array<int, array{request: \Psr\Http\Message\RequestInterface, response: \Psr\Http\Message\ResponseInterface|null, error: mixed, options: array<mixed>}>
    */
-  private array $sent = [];
-
+  private $sent = [];
   /**
    * The verifier under test.
+   *
+   * @var \Drupal\useraccesshub\Jwt\TokenVerifier
    */
-  private TokenVerifier $verifier;
+  private $verifier;
 
   /**
    * {@inheritdoc}
    */
   protected function setUp(): void {
     parent::setUp();
+    $this->installLegacySchema();
     $this->installConfig(['useraccesshub']);
     $this->config('useraccesshub.settings')->set('site_id', self::SITE)->save();
     $this->clock = new FakeTime();
     $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    $this->assertInstanceOf(\OpenSSLAsymmetricKey::class, $key);
+    $this->assertNotFalse($key);
     $this->private = $key;
     $this->jwk = $this->jwkFor($key, 'k1');
     $this->verifier = $this->verifierWith([$this->jwk]);
@@ -101,9 +98,9 @@ final class TokenVerifierTest extends KernelTestBase {
    */
   public function testLeeway(): void {
     $this->clock->now += 60 + TokenVerifier::LEEWAY;
-    $this->verifier->verify($this->token(['iat' => 1_800_000_000, 'exp' => 1_800_000_060]), 'uah-sso+jwt', self::ORIGIN);
+    $this->verifier->verify($this->token(['iat' => 1800000000, 'exp' => 1800000060]), 'uah-sso+jwt', self::ORIGIN);
     $this->clock->now += 1;
-    $this->assertRefused('expired', $this->token(['iat' => 1_800_000_000, 'exp' => 1_800_000_060]));
+    $this->assertRefused('expired', $this->token(['iat' => 1800000000, 'exp' => 1800000060]));
     $future = $this->clock->now + TokenVerifier::LEEWAY + 1;
     $this->assertRefused('not_yet_valid', $this->token(['iat' => $future, 'exp' => $future + 60]));
     $this->assertRefused('not_yet_valid', $this->token(['exp' => $this->clock->now + 600]));
@@ -137,7 +134,7 @@ final class TokenVerifierTest extends KernelTestBase {
     // Algorithm confusion: HS256 "signed" with the public key as the secret.
     $pem = openssl_pkey_get_details($this->private)['key'];
     $input = Base64Url::encode((string) json_encode(['alg' => 'HS256', 'typ' => 'uah-sso+jwt', 'kid' => 'k1']))
-      . '.' . Base64Url::encode((string) json_encode($this->claims()));
+        . '.' . Base64Url::encode((string) json_encode($this->claims()));
     $this->assertRefused('wrong_algorithm', $input . '.' . Base64Url::encode(hash_hmac('sha256', $input, $pem, TRUE)));
     $this->assertCount(0, $this->sent);
   }
@@ -165,7 +162,7 @@ final class TokenVerifierTest extends KernelTestBase {
    */
   public function testSignature(): void {
     $other = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    $this->assertInstanceOf(\OpenSSLAsymmetricKey::class, $other);
+    $this->assertNotFalse($other);
     $this->assertRefused('bad_signature', $this->token([], [], $other));
 
     [$header, , $signature] = explode('.', $this->token());
@@ -175,7 +172,7 @@ final class TokenVerifierTest extends KernelTestBase {
     $this->assertRefused('unknown_key', $this->token([], ['kid' => 'k9']));
 
     $small = openssl_pkey_new(['private_key_bits' => 1024, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    $this->assertInstanceOf(\OpenSSLAsymmetricKey::class, $small);
+    $this->assertNotFalse($small);
     $this->verifier = $this->verifierWith([$this->jwkFor($small, 'small')]);
     $this->assertRefused('unknown_key', $this->token([], ['kid' => 'small'], $small));
   }
@@ -211,7 +208,7 @@ final class TokenVerifierTest extends KernelTestBase {
     }
 
     $this->expectExceptionObject(new InvalidToken('malformed', 'No bearer token.'));
-    $this->verifier->verifyRequest(Request::create('https://shop.example.com/spoke/api/notifications', 'POST', content: $body), 'uah-notify+jwt');
+    $this->verifier->verifyRequest(Request::create('https://shop.example.com/spoke/api/notifications', 'POST', [], [], [], [], $body), 'uah-notify+jwt');
   }
 
   /**
@@ -260,12 +257,16 @@ final class TokenVerifierTest extends KernelTestBase {
    *   Claims to change.
    * @param array<string, mixed> $header
    *   Header values to change.
-   * @param \OpenSSLAsymmetricKey|null $key
+   * @param resource|null $key
    *   The signing key; the hub's by default.
    */
-  private function token(array $claims = [], array $header = [], ?\OpenSSLAsymmetricKey $key = NULL): string {
-    $header = array_filter($header + ['alg' => 'RS256', 'typ' => 'uah-sso+jwt', 'kid' => 'k1'], fn ($v) => $v !== NULL);
-    $claims = array_filter($claims + $this->claims(), fn ($v) => $v !== NULL);
+  private function token(array $claims = [], array $header = [], $key = NULL): string {
+    $header = array_filter($header + ['alg' => 'RS256', 'typ' => 'uah-sso+jwt', 'kid' => 'k1'], function ($v) {
+        return $v !== NULL;
+    });
+    $claims = array_filter($claims + $this->claims(), function ($v) {
+        return $v !== NULL;
+    });
     $input = Base64Url::encode((string) json_encode($header)) . '.' . Base64Url::encode((string) json_encode($claims));
     openssl_sign($input, $signature, $key ?? $this->private, OPENSSL_ALGO_SHA256);
     return $input . '.' . Base64Url::encode($signature);
@@ -275,7 +276,7 @@ final class TokenVerifierTest extends KernelTestBase {
    * A hub → site request.
    */
   private function request(string $token, string $body, string $target = '/spoke/api/notifications'): Request {
-    $request = Request::create(self::ORIGIN . $target, 'POST', content: $body);
+    $request = Request::create(self::ORIGIN . $target, 'POST', [], [], [], [], $body);
     $request->headers->set('Authorization', "Bearer $token");
     return $request;
   }
@@ -283,10 +284,15 @@ final class TokenVerifierTest extends KernelTestBase {
   /**
    * A JWK for a key.
    *
+   * @param resource $key
+   *   The key.
+   * @param string $kid
+   *   The key's ID.
+   *
    * @return array<string, string>
    *   The JWK.
    */
-  private function jwkFor(\OpenSSLAsymmetricKey $key, string $kid): array {
+  private function jwkFor($key, string $kid): array {
     $rsa = openssl_pkey_get_details($key)['rsa'];
     return [
       'kty' => 'RSA',

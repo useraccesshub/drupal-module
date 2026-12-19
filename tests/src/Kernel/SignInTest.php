@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\useraccesshub\Kernel;
 
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\useraccesshub\Traits\LegacySchema;
 use Drupal\Tests\useraccesshub\Traits\FakeTime;
 use Drupal\useraccesshub\Accounts;
 use Drupal\useraccesshub\Connection;
@@ -18,9 +19,6 @@ use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Response;
-use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Request;
@@ -30,40 +28,41 @@ use Symfony\Component\HttpFoundation\Request;
  *
  * @group useraccesshub
  */
-#[CoversClass(SignIn::class)]
-#[Group('useraccesshub')]
-#[RunTestsInSeparateProcesses]
 final class SignInTest extends KernelTestBase {
 
+  use LegacySchema;
   /**
    * {@inheritdoc}
    */
   protected static $modules = ['system', 'user', 'useraccesshub'];
-
   private const SITE = 'uahs_01hzzzzzzzzzzzzzzzzzzzzzzz';
   private const ORIGIN = 'https://shop.example.com';
   private const JO = 'uahu_0000000000000000000000000j';
-
   /**
    * The hub's private key.
+   *
+   * @var resource
    */
-  private \OpenSSLAsymmetricKey $private;
-
+  private $private;
   /**
    * The clock.
+   *
+   * @var \Drupal\Tests\useraccesshub\Traits\FakeTime
    */
-  private FakeTime $clock;
-
+  private $clock;
   /**
    * The service under test.
+   *
+   * @var \Drupal\useraccesshub\SignIn
    */
-  private SignIn $signIn;
+  private $signIn;
 
   /**
    * {@inheritdoc}
    */
   protected function setUp(): void {
     parent::setUp();
+    $this->installLegacySchema();
     $this->installEntitySchema('user');
     $this->installSchema('useraccesshub', [Accounts::TABLE]);
     $this->installSchema('user', ['users_data']);
@@ -74,7 +73,7 @@ final class SignInTest extends KernelTestBase {
     $this->clock = new FakeTime();
 
     $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    $this->assertInstanceOf(\OpenSSLAsymmetricKey::class, $key);
+    $this->assertNotFalse($key);
     $this->private = $key;
     $rsa = openssl_pkey_get_details($key)['rsa'];
     $jwk = [
@@ -209,7 +208,7 @@ final class SignInTest extends KernelTestBase {
     $this->assertTrue($result['account']->hasRole('editor'), 'The token\'s own state wins at the same version.');
     $storage = $this->container->get('entity_type.manager')->getStorage('user');
     $storage->resetCache();
-    $this->assertFalse($storage->load($sam->id())?->isActive(), 'Sam was removed.');
+    $this->assertFalse($storage->load($sam->id())->isActive(), 'Sam was removed.');
   }
 
   /**

@@ -21,16 +21,39 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class SignInController extends ControllerBase {
 
-  public function __construct(
-    private readonly SignIn $signIn,
-    private readonly Sessions $sessions,
-    private readonly TimeInterface $time,
-  ) {}
+  /**
+   * The sign in.
+   *
+   * @var \Drupal\useraccesshub\SignIn
+   */
+  private $signIn;
+
+  /**
+   * The sessions.
+   *
+   * @var \Drupal\useraccesshub\Sessions
+   */
+  private $sessions;
+
+  /**
+   * The time.
+   *
+   * @var \Drupal\Component\Datetime\TimeInterface
+   */
+  private $time;
+
+  public function __construct(SignIn $signIn, Sessions $sessions, TimeInterface $time) {
+    $this->signIn = $signIn;
+    $this->sessions = $sessions;
+    $this->time = $time;
+  }
 
   /**
    * {@inheritdoc}
+   *
+   * @return static
    */
-  public static function create(ContainerInterface $container): static {
+  public static function create(ContainerInterface $container) {
     return new static(
       $container->get('useraccesshub.sign_in'),
       $container->get('useraccesshub.sessions'),

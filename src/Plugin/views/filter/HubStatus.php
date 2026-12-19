@@ -6,9 +6,9 @@ namespace Drupal\useraccesshub\Plugin\views\filter;
 
 use Drupal\Core\Database\Connection;
 use Drupal\Core\Database\Query\SelectInterface;
-use Drupal\views\Attribute\ViewsFilter;
 use Drupal\views\Plugin\views\filter\InOperator;
 use Drupal\useraccesshub\Accounts;
+use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
  * Filters users by their link to User Access Hub: linked, blocked, neither.
@@ -16,12 +16,34 @@ use Drupal\useraccesshub\Accounts;
  * Added to the People list at runtime (useraccesshub_views_pre_view), so a
  * site's customised view isn't altered.
  *
- * The annotation is for Drupal 10.0 to 10.2, the attribute for later cores.
- *
  * @ViewsFilter("useraccesshub_status")
  */
-#[ViewsFilter('useraccesshub_status')]
 final class HubStatus extends InOperator {
+
+  /**
+   * The database the links are in.
+   *
+   * @var \Drupal\Core\Database\Connection
+   */
+  private $database;
+
+  /**
+   * {@inheritdoc}
+   *
+   * @param \Symfony\Component\DependencyInjection\ContainerInterface $container
+   *   The service container.
+   * @param array<string, mixed> $configuration
+   *   The plugin's configuration.
+   * @param string $plugin_id
+   *   The plugin ID.
+   * @param mixed $plugin_definition
+   *   The plugin's definition.
+   */
+  public static function create(ContainerInterface $container, array $configuration, $plugin_id, $plugin_definition) {
+    $filter = parent::create($container, $configuration, $plugin_id, $plugin_definition);
+    $filter->database = $container->get('database');
+    return $filter;
+  }
 
   /**
    * {@inheritdoc}
@@ -60,7 +82,8 @@ final class HubStatus extends InOperator {
     /** @var \Drupal\views\Plugin\views\query\Sql $query */
     $query = $this->query;
     $field = "$this->tableAlias.uid";
-    $database = $query->getConnection();
+    // The database service, as Sql::getConnection() (from Drupal 9.1) gives.
+    $database = $this->database;
     $or = $database->condition('OR');
     // Per status: blocked by the hub (or NULL for any link), and whether
     // the account is or isn't among those links.

@@ -6,24 +6,19 @@ namespace Drupal\Tests\useraccesshub\Kernel;
 
 use Drupal\Core\Form\FormState;
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\useraccesshub\Traits\LegacySchema;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\useraccesshub\Form\LoginForm;
-use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * The Login tab.
  *
  * @group useraccesshub
  */
-#[CoversClass(LoginForm::class)]
-#[Group('useraccesshub')]
-#[RunTestsInSeparateProcesses]
 final class LoginFormTest extends KernelTestBase {
 
+  use LegacySchema;
   use UserCreationTrait;
-
   /**
    * {@inheritdoc}
    */
@@ -34,6 +29,7 @@ final class LoginFormTest extends KernelTestBase {
    */
   protected function setUp(): void {
     parent::setUp();
+    $this->installLegacySchema();
     $this->installEntitySchema('user');
     $this->installConfig(['system', 'user', 'useraccesshub']);
     $this->container->get('router.builder')->rebuild();

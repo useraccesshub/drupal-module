@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\useraccesshub\Kernel;
 
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\useraccesshub\Traits\LegacySchema;
 use Drupal\Tests\useraccesshub\Traits\FakeTime;
 use Drupal\useraccesshub\Connection;
 use Drupal\useraccesshub\KeySet;
@@ -15,9 +16,6 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
-use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Psr\Http\Message\RequestInterface;
 use Psr\Log\NullLogger;
 
@@ -26,38 +24,38 @@ use Psr\Log\NullLogger;
  *
  * @group useraccesshub
  */
-#[CoversClass(KeySet::class)]
-#[Group('useraccesshub')]
-#[RunTestsInSeparateProcesses]
 final class KeySetTest extends KernelTestBase {
 
+  use LegacySchema;
   /**
    * {@inheritdoc}
    */
   protected static $modules = ['system', 'user', 'useraccesshub'];
-
   /**
    * Responses the fake hub gives, in order.
+   *
+   * @var \GuzzleHttp\Handler\MockHandler
    */
-  private MockHandler $hub;
-
+  private $hub;
   /**
    * Requests sent to the fake hub, with their answers.
    *
    * @var array<int, array{request: \Psr\Http\Message\RequestInterface, response: \Psr\Http\Message\ResponseInterface|null, error: mixed, options: array<mixed>}>
    */
-  private array $sent = [];
-
+  private $sent = [];
   /**
    * The time the key set sees.
+   *
+   * @var \Drupal\Tests\useraccesshub\Traits\FakeTime
    */
-  private FakeTime $clock;
+  private $clock;
 
   /**
    * {@inheritdoc}
    */
   protected function setUp(): void {
     parent::setUp();
+    $this->installLegacySchema();
     $this->installConfig(['useraccesshub']);
     $this->clock = new FakeTime();
   }
@@ -208,14 +206,16 @@ final class KeySetTest extends KernelTestBase {
    *   The key IDs.
    */
   private function keys(array $kids): Response {
-    $key = fn (string $kid) => [
-      'kty' => 'RSA',
-      'use' => 'sig',
-      'alg' => 'RS256',
-      'kid' => $kid,
-      'n' => 'AQAB',
-      'e' => 'AQAB',
-    ];
+    $key = function (string $kid) {
+      return [
+        'kty' => 'RSA',
+        'use' => 'sig',
+        'alg' => 'RS256',
+        'kid' => $kid,
+        'n' => 'AQAB',
+        'e' => 'AQAB',
+      ];
+    };
     $headers = [
       'ETag' => '"v' . count($kids) . '"',
       'Date' => gmdate('D, d M Y H:i:s', $this->clock->now) . ' GMT',

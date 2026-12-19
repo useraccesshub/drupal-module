@@ -18,15 +18,31 @@ use Symfony\Component\HttpFoundation\Request;
  */
 final class ConnectCallbackController extends ControllerBase {
 
-  public function __construct(
-    private readonly Connector $connector,
-    private readonly Checks $checks,
-  ) {}
+  /**
+   * The connector.
+   *
+   * @var \Drupal\useraccesshub\Connect\Connector
+   */
+  private $connector;
+
+  /**
+   * The checks.
+   *
+   * @var \Drupal\useraccesshub\Checks
+   */
+  private $checks;
+
+  public function __construct(Connector $connector, Checks $checks) {
+    $this->connector = $connector;
+    $this->checks = $checks;
+  }
 
   /**
    * {@inheritdoc}
+   *
+   * @return static
    */
-  public static function create(ContainerInterface $container): static {
+  public static function create(ContainerInterface $container) {
     return new static($container->get('useraccesshub.connector'), $container->get('useraccesshub.checks'));
   }
 

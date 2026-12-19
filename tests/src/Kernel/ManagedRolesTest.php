@@ -6,27 +6,20 @@ namespace Drupal\Tests\useraccesshub\Kernel;
 
 use Drupal\Core\Form\FormState;
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\useraccesshub\Traits\LegacySchema;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\useraccesshub\Form\RolesForm;
-use Drupal\useraccesshub\ManagedRoles;
 use Drupal\user\Entity\Role;
-use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * The managed roles: the list, the ceiling and the tab.
  *
  * @group useraccesshub
  */
-#[CoversClass(ManagedRoles::class)]
-#[CoversClass(RolesForm::class)]
-#[Group('useraccesshub')]
-#[RunTestsInSeparateProcesses]
 final class ManagedRolesTest extends KernelTestBase {
 
+  use LegacySchema;
   use UserCreationTrait;
-
   /**
    * {@inheritdoc}
    */
@@ -37,6 +30,7 @@ final class ManagedRolesTest extends KernelTestBase {
    */
   protected function setUp(): void {
     parent::setUp();
+    $this->installLegacySchema();
     $this->installEntitySchema('user');
     $this->installConfig(['system', 'user', 'useraccesshub']);
     Role::create(['id' => 'store_manager', 'label' => 'Store manager', 'weight' => 5])->save();
@@ -77,7 +71,7 @@ final class ManagedRolesTest extends KernelTestBase {
    */
   public function testDeletedRole(): void {
     $this->config('useraccesshub.settings')->set('roles', ['content_editor', 'store_manager'])->save();
-    Role::load('store_manager')?->delete();
+    Role::load('store_manager')->delete();
     $this->assertSame(['content_editor'], $this->config('useraccesshub.settings')->get('roles'));
   }
 

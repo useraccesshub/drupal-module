@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Drupal\useraccesshub;
 
+use Drupal\Component\Utility\Crypt;
 use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Database\Connection as Database;
 use Drupal\Core\Database\IntegrityConstraintViolationException;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
-use Drupal\Core\Password\PasswordGeneratorInterface;
 use Drupal\user\UserInterface;
 use Psr\Log\LoggerInterface;
 
@@ -25,19 +25,60 @@ use Psr\Log\LoggerInterface;
 final class Accounts {
 
   /**
+   * The database.
+   *
+   * @var \Drupal\Core\Database\Connection
+   */
+  private $database;
+
+  /**
+   * The entity type manager.
+   *
+   * @var \Drupal\Core\Entity\EntityTypeManagerInterface
+   */
+  private $entityTypeManager;
+
+  /**
+   * The managed roles.
+   *
+   * @var \Drupal\useraccesshub\ManagedRoles
+   */
+  private $managedRoles;
+
+  /**
+   * The sessions.
+   *
+   * @var \Drupal\useraccesshub\Sessions
+   */
+  private $sessions;
+
+  /**
+   * The time.
+   *
+   * @var \Drupal\Component\Datetime\TimeInterface
+   */
+  private $time;
+
+  /**
+   * The logger.
+   *
+   * @var \Psr\Log\LoggerInterface
+   */
+  private $logger;
+
+  /**
    * The link table.
    */
   public const TABLE = 'useraccesshub_account';
 
-  public function __construct(
-    private readonly Database $database,
-    private readonly EntityTypeManagerInterface $entityTypeManager,
-    private readonly ManagedRoles $managedRoles,
-    private readonly PasswordGeneratorInterface $passwordGenerator,
-    private readonly Sessions $sessions,
-    private readonly TimeInterface $time,
-    private readonly LoggerInterface $logger,
-  ) {}
+  public function __construct(Database $database, EntityTypeManagerInterface $entityTypeManager, ManagedRoles $managedRoles, Sessions $sessions, TimeInterface $time, LoggerInterface $logger) {
+    $this->database = $database;
+    $this->entityTypeManager = $entityTypeManager;
+    $this->managedRoles = $managedRoles;
+    $this->sessions = $sessions;
+    $this->time = $time;
+    $this->logger = $logger;
+  }
 
   /**
    * The account to sign in with a verified SSO token.
@@ -135,8 +176,9 @@ final class Accounts {
    * The account linked to a hub user, if any.
    */
   public function find(string $sub): ?UserInterface {
-    $uid = $this->database->select(self::TABLE, 'a')->fields('a', ['uid'])
-      ->condition('sub', $sub)->execute()?->fetchField();
+    $result = $this->database->select(self::TABLE, 'a')->fields('a', ['uid'])
+      ->condition('sub', $sub)->execute();
+    $uid = $result ? $result->fetchField() : NULL;
     if ($uid === FALSE || $uid === NULL) {
       return NULL;
     }
@@ -206,8 +248,10 @@ final class Accounts {
    *   The link.
    */
   private function link(int $uid): ?array {
-    $row = $this->database->select(self::TABLE, 'a')->fields('a', ['uid', 'sub', 'version', 'blocked', 'linked'])
-      ->condition('uid', $uid)->execute()?->fetchAssoc();
+    $result = $this->database->select(self::TABLE, 'a')
+      ->fields('a', ['uid', 'sub', 'version', 'blocked', 'linked'])
+      ->condition('uid', $uid)->execute();
+    $row = $result ? $result->fetchAssoc() : NULL;
     if (!is_array($row)) {
       return NULL;
     }
@@ -237,7 +281,7 @@ final class Accounts {
     }
     // Linked accounts never log in locally: forget the password and end
     // every session that existed before.
-    $account->setPassword($this->passwordGenerator->generate(32));
+    $account->setPassword(Crypt::randomBytesBase64(32));
     $account->save();
     $this->sessions->endAll((int) $account->id());
     $this->logger->notice('Converted @name (uid @uid) to an account linked to User Access Hub user @sub.', [
@@ -257,14 +301,18 @@ final class Accounts {
       'name' => $this->uniqueName($name !== '' ? $name : strstr($email, '@', TRUE)),
       'mail' => $email,
       'init' => $email,
-      'pass' => $this->passwordGenerator->generate(32),
+      'pass' => Crypt::randomBytesBase64(32),
       'status' => 1,
     ]);
     $account->save();
     if (!$this->insertLink((int) $account->id(), $sub)) {
       // Another request linked this hub user meanwhile: use that account.
       $account->delete();
-      return $this->find($sub) ?? throw new SignInRefused('invalid', 'The account could not be linked.');
+      $result = $this->find($sub);
+      if ($result === NULL) {
+        throw new SignInRefused('invalid', 'The account could not be linked.');
+      }
+      return $result;
     }
     $this->logger->notice('Created @name (uid @uid) for User Access Hub user @sub.', [
       '@name' => $account->getAccountName(),
@@ -288,7 +336,7 @@ final class Accounts {
       ])->execute();
       return TRUE;
     }
-    catch (IntegrityConstraintViolationException) {
+    catch (IntegrityConstraintViolationException $exception) {
       return FALSE;
     }
   }
@@ -309,7 +357,8 @@ final class Accounts {
     $storage = $this->entityTypeManager->getStorage('user');
     if (mb_strtolower((string) $account->getEmail()) !== mb_strtolower($email)) {
       $taken = $storage->getQuery()->accessCheck(FALSE)->condition('mail', $email)->condition('uid', $account->id(), '<>')->count()->execute();
-      if ($taken === 0) {
+      // A count is a string on some cores and database drivers.
+      if ((int) $taken === 0) {
         $account->setEmail($email);
       }
       else {
@@ -322,7 +371,7 @@ final class Accounts {
     $wanted = $this->cleanName($name);
     if ($wanted !== '' && $wanted !== $account->getAccountName()) {
       $taken = $storage->getQuery()->accessCheck(FALSE)->condition('name', $wanted)->condition('uid', $account->id(), '<>')->count()->execute();
-      if ($taken === 0) {
+      if ((int) $taken === 0) {
         $account->setUsername($wanted);
       }
     }
@@ -382,7 +431,7 @@ final class Accounts {
     $storage = $this->entityTypeManager->getStorage('user');
     for ($i = 1; $i < 1000; $i++) {
       $candidate = $i === 1 ? $base : "$base $i";
-      if ($storage->getQuery()->accessCheck(FALSE)->condition('name', $candidate)->count()->execute() === 0) {
+      if ((int) $storage->getQuery()->accessCheck(FALSE)->condition('name', $candidate)->count()->execute() === 0) {
         return $candidate;
       }
     }

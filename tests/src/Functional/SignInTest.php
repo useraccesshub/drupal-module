@@ -9,18 +9,13 @@ use Drupal\Tests\useraccesshub\Traits\FakeHub;
 use Drupal\useraccesshub\SignIn;
 use Drupal\user\OneTimeAuthentication;
 use Drupal\user\UserInterface;
-use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Logging in through the hub, over HTTP, with the fake hub.
  *
  * @group useraccesshub
  */
-#[Group('useraccesshub')]
-#[RunTestsInSeparateProcesses]
 final class SignInTest extends HubTestBase {
-
   private const JO = 'uahu_01jzzzzzzzzzzzzzzzzzzzzzjo';
 
   /**
@@ -194,7 +189,9 @@ final class SignInTest extends HubTestBase {
   private function ageSession(int $uid, string $mark, int $seconds): void {
     $database = $this->container->get('database');
     foreach ($database->select('sessions', 's')->fields('s', ['sid', 'session'])->condition('uid', $uid)->execute() ?? [] as $row) {
-      $session = (string) preg_replace_callback('/s:' . strlen($mark) . ':"' . $mark . '";i:(\d+);/', fn (array $m): string => 's:' . strlen($mark) . ':"' . $mark . '";i:' . ((int) $m[1] - $seconds) . ';', (string) $row->session);
+      $session = (string) preg_replace_callback('/s:' . strlen($mark) . ':"' . $mark . '";i:(\d+);/', function (array $m) use ($mark, $seconds): string {
+          return 's:' . strlen($mark) . ':"' . $mark . '";i:' . ((int) $m[1] - $seconds) . ';';
+      }, (string) $row->session);
       $database->update('sessions')->fields(['session' => $session])->condition('sid', $row->sid)->execute();
     }
   }

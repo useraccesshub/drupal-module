@@ -25,6 +25,48 @@ use Psr\Log\LoggerInterface;
 final class KeySet {
 
   /**
+   * The connection.
+   *
+   * @var \Drupal\useraccesshub\Connection
+   */
+  private $connection;
+
+  /**
+   * The HTTP client.
+   *
+   * @var \GuzzleHttp\ClientInterface
+   */
+  private $httpClient;
+
+  /**
+   * The cache.
+   *
+   * @var \Drupal\Core\Cache\CacheBackendInterface
+   */
+  private $cache;
+
+  /**
+   * The state.
+   *
+   * @var \Drupal\Core\State\StateInterface
+   */
+  private $state;
+
+  /**
+   * The time.
+   *
+   * @var \Drupal\Component\Datetime\TimeInterface
+   */
+  private $time;
+
+  /**
+   * The logger.
+   *
+   * @var \Psr\Log\LoggerInterface
+   */
+  private $logger;
+
+  /**
    * How long a fetched key set is used before it's checked again.
    */
   public const MAX_AGE = 300;
@@ -49,14 +91,14 @@ final class KeySet {
    */
   public const STATE_RETRY = 'useraccesshub.keyset_retry';
 
-  public function __construct(
-    private readonly Connection $connection,
-    private readonly ClientInterface $httpClient,
-    private readonly CacheBackendInterface $cache,
-    private readonly StateInterface $state,
-    private readonly TimeInterface $time,
-    private readonly LoggerInterface $logger,
-  ) {}
+  public function __construct(Connection $connection, ClientInterface $httpClient, CacheBackendInterface $cache, StateInterface $state, TimeInterface $time, LoggerInterface $logger) {
+    $this->connection = $connection;
+    $this->httpClient = $httpClient;
+    $this->cache = $cache;
+    $this->state = $state;
+    $this->time = $time;
+    $this->logger = $logger;
+  }
 
   /**
    * A public key by its kid, as a JWK, or NULL if the hub has no such key.
@@ -261,7 +303,7 @@ final class KeySet {
    * HTTPS, or plain HTTP for a non-production hub on a developer machine.
    */
   private function allowedUrl(string $url): bool {
-    return str_starts_with($url, 'https://') || (!$this->connection->isProductionHub() && str_starts_with($url, 'http://'));
+    return strncmp($url, 'https://', strlen('https://')) === 0 || (!$this->connection->isProductionHub() && strncmp($url, 'http://', strlen('http://')) === 0);
   }
 
 }

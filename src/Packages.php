@@ -20,12 +20,40 @@ use Drupal\Core\Extension\ThemeHandlerInterface;
  */
 final class Packages {
 
-  public function __construct(
-    private readonly ModuleHandlerInterface $moduleHandler,
-    private readonly ModuleExtensionList $moduleList,
-    private readonly ThemeHandlerInterface $themeHandler,
-    private readonly ThemeExtensionList $themeList,
-  ) {}
+  /**
+   * The module handler.
+   *
+   * @var \Drupal\Core\Extension\ModuleHandlerInterface
+   */
+  private $moduleHandler;
+
+  /**
+   * The module list.
+   *
+   * @var \Drupal\Core\Extension\ModuleExtensionList
+   */
+  private $moduleList;
+
+  /**
+   * The theme handler.
+   *
+   * @var \Drupal\Core\Extension\ThemeHandlerInterface
+   */
+  private $themeHandler;
+
+  /**
+   * The theme list.
+   *
+   * @var \Drupal\Core\Extension\ThemeExtensionList
+   */
+  private $themeList;
+
+  public function __construct(ModuleHandlerInterface $moduleHandler, ModuleExtensionList $moduleList, ThemeHandlerInterface $themeHandler, ThemeExtensionList $themeList) {
+    $this->moduleHandler = $moduleHandler;
+    $this->moduleList = $moduleList;
+    $this->themeHandler = $themeHandler;
+    $this->themeList = $themeList;
+  }
 
   /**
    * The report for this site.
@@ -70,8 +98,8 @@ final class Packages {
         $name = (string) $name;
         $info = $extension['info'];
         $project = is_string($info['project'] ?? NULL) && $info['project'] !== '' ? $info['project'] : NULL;
-        if ($project === 'drupal' || str_starts_with($extension['path'], 'core/')) {
-          $packages['core'] ??= [
+        if ($project === 'drupal' || strncmp($extension['path'], 'core/', strlen('core/')) === 0) {
+          $packages['core'] = $packages['core'] ?? [
             'name' => 'drupal',
             'type' => 'core',
             'version' => $coreVersion,
@@ -83,7 +111,7 @@ final class Packages {
         }
         $version = is_string($info['version'] ?? NULL) && $info['version'] !== '' ? $info['version'] : NULL;
         $key = $project !== NULL ? "$type:$project" : "custom:$type:$name";
-        $packages[$key] ??= [
+        $packages[$key] = $packages[$key] ?? [
           'name' => $project ?? $name,
           'type' => $type,
           'version' => $version,
@@ -97,8 +125,12 @@ final class Packages {
       sort($package['includes']);
     }
     unset($package);
-    $order = fn (array $p): array => [$p['type'] !== 'core', $p['name'], $p['type']];
-    uasort($packages, fn (array $a, array $b): int => $order($a) <=> $order($b));
+    $order = function (array $p): array {
+      return [$p['type'] !== 'core', $p['name'], $p['type']];
+    };
+    uasort($packages, function (array $a, array $b) use ($order): int {
+        return $order($a) <=> $order($b);
+    });
     return array_values($packages);
   }
 

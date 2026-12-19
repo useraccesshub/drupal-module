@@ -19,6 +19,13 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 final class SettingsLog implements EventSubscriberInterface {
 
   /**
+   * The logger.
+   *
+   * @var \Psr\Log\LoggerInterface
+   */
+  private $logger;
+
+  /**
    * The settings logged, with their names.
    */
   private const KEYS = [
@@ -29,7 +36,9 @@ final class SettingsLog implements EventSubscriberInterface {
     'keys_url' => 'Keys URL',
   ];
 
-  public function __construct(private readonly LoggerInterface $logger) {}
+  public function __construct(LoggerInterface $logger) {
+    $this->logger = $logger;
+  }
 
   /**
    * {@inheritdoc}
@@ -61,8 +70,11 @@ final class SettingsLog implements EventSubscriberInterface {
 
   /**
    * A setting's value, for the log.
+   *
+   * @param mixed $value
+   *   The setting's value.
    */
-  private static function show(mixed $value): string {
+  private static function show($value): string {
     if (is_array($value)) {
       $value = implode(', ', array_map('strval', $value));
     }

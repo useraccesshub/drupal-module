@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\useraccesshub\Kernel;
 
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\useraccesshub\Traits\LegacySchema;
 use Drupal\Tests\useraccesshub\Traits\FakeTime;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\useraccesshub\Connect\ConnectFailed;
@@ -13,7 +14,6 @@ use Drupal\useraccesshub\Connection;
 use Drupal\useraccesshub\Jwt\Base64Url;
 use Drupal\useraccesshub\Origins;
 use Drupal\user\Entity\Role;
-use Drupal\user\UserInterface;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Handler\MockHandler;
@@ -21,9 +21,6 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Request as Psr7Request;
 use GuzzleHttp\Psr7\Response;
-use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Psr\Http\Message\RequestInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Request;
@@ -33,42 +30,40 @@ use Symfony\Component\HttpFoundation\Request;
  *
  * @group useraccesshub
  */
-#[CoversClass(Connector::class)]
-#[Group('useraccesshub')]
-#[RunTestsInSeparateProcesses]
 final class ConnectorTest extends KernelTestBase {
 
+  use LegacySchema;
   use UserCreationTrait;
-
   /**
    * {@inheritdoc}
    */
   protected static $modules = ['system', 'user', 'useraccesshub'];
-
   private const SITE = 'uahs_01HZZZZZZZZZZZZZZZZZZZZZZZ';
-
   /**
    * The admin connecting.
+   *
+   * @var \Drupal\user\UserInterface
    */
-  private UserInterface $admin;
-
+  private $admin;
   /**
    * The clock.
+   *
+   * @var \Drupal\Tests\useraccesshub\Traits\FakeTime
    */
-  private FakeTime $clock;
-
+  private $clock;
   /**
    * Requests to the fake hub.
    *
    * @var array<int, array{request: \Psr\Http\Message\RequestInterface, response: \Psr\Http\Message\ResponseInterface|null, error: mixed, options: array<mixed>}>
    */
-  private array $sent = [];
+  private $sent = [];
 
   /**
    * {@inheritdoc}
    */
   protected function setUp(): void {
     parent::setUp();
+    $this->installLegacySchema();
     $this->installEntitySchema('user');
     $this->installConfig(['system', 'user', 'useraccesshub']);
     $this->container->get('router.builder')->rebuild();
@@ -91,12 +86,12 @@ final class ConnectorTest extends KernelTestBase {
     $this->assertSame('/useraccesshub/connect', $query['callback']);
     $this->assertSame('S256', $query['code_challenge_method']);
     $this->assertSame('Acme <News>', $query['name']);
-    $this->assertMatchesRegularExpression('/^[A-Za-z0-9_-]{43}$/', $query['state']);
+    $this->assertSame(1, preg_match('/^[A-Za-z0-9_-]{43}$/', $query['state']));
 
     $started = $this->container->get('keyvalue.expirable')->get(Connector::COLLECTION)->get($query['state']);
     $this->assertSame((int) $this->admin->id(), $started['uid']);
     $this->assertSame($query['code_challenge'], Base64Url::encode(hash('sha256', $started['verifier'], TRUE)));
-    $this->assertSame(1_800_000_000 + 3600, $this->container->get('state')->get(Connector::STATE_PENDING)['expires']);
+    $this->assertSame(1800000000 + 3600, $this->container->get('state')->get(Connector::STATE_PENDING)['expires']);
   }
 
   /**

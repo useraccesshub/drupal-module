@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Drupal\useraccesshub_test;
 
-use Drupal\Core\State\StateInterface;
 use GuzzleHttp\Promise\Create;
+use Drupal\Core\State\StateInterface;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\Response;
 use Psr\Http\Message\RequestInterface;
@@ -19,12 +19,21 @@ use Psr\Http\Message\RequestInterface;
  */
 final class FakeHubMiddleware {
 
+  /**
+   * The state.
+   *
+   * @var \Drupal\Core\State\StateInterface
+   */
+  private $state;
+
   public const HOST = 'api.hub.test';
   public const STATE_KEYS = 'useraccesshub_test.keys';
   public const STATE_EXCHANGE = 'useraccesshub_test.exchange';
   public const STATE_REQUESTS = 'useraccesshub_test.requests';
 
-  public function __construct(private readonly StateInterface $state) {}
+  public function __construct(StateInterface $state) {
+    $this->state = $state;
+  }
 
   /**
    * The Guzzle middleware.
@@ -35,7 +44,10 @@ final class FakeHubMiddleware {
         if ($request->getUri()->getHost() !== self::HOST) {
           return $handler($request, $options);
         }
-        return Create::promiseFor($this->answer($request));
+        $answer = $this->answer($request);
+        // Guzzle promises 1.4 added Create; Drupal 9.0 has 1.3.
+        // @phpstan-ignore function.deprecated
+        return class_exists('GuzzleHttp\\Promise\\Create') ? Create::promiseFor($answer) : \GuzzleHttp\Promise\promise_for($answer);
       };
     };
   }

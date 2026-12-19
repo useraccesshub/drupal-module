@@ -24,18 +24,55 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  */
 final class ConnectionForm extends FormBase {
 
-  public function __construct(
-    protected Connection $connection,
-    protected Connector $connector,
-    protected Checks $checks,
-    protected StateInterface $state,
-    protected DateFormatterInterface $dateFormatter,
-  ) {}
+  /**
+   * The connection.
+   *
+   * @var \Drupal\useraccesshub\Connection
+   */
+  protected $connection;
+
+  /**
+   * The connector.
+   *
+   * @var \Drupal\useraccesshub\Connect\Connector
+   */
+  protected $connector;
+
+  /**
+   * The checks.
+   *
+   * @var \Drupal\useraccesshub\Checks
+   */
+  protected $checks;
+
+  /**
+   * The state.
+   *
+   * @var \Drupal\Core\State\StateInterface
+   */
+  protected $state;
+
+  /**
+   * The date formatter.
+   *
+   * @var \Drupal\Core\Datetime\DateFormatterInterface
+   */
+  protected $dateFormatter;
+
+  public function __construct(Connection $connection, Connector $connector, Checks $checks, StateInterface $state, DateFormatterInterface $dateFormatter) {
+    $this->connection = $connection;
+    $this->connector = $connector;
+    $this->checks = $checks;
+    $this->state = $state;
+    $this->dateFormatter = $dateFormatter;
+  }
 
   /**
    * {@inheritdoc}
+   *
+   * @return static
    */
-  public static function create(ContainerInterface $container): static {
+  public static function create(ContainerInterface $container) {
     return new static(
       $container->get('useraccesshub.connection'),
       $container->get('useraccesshub.connector'),
@@ -241,11 +278,15 @@ final class ConnectionForm extends FormBase {
     $connected = $this->state->get(Connector::STATE_CONNECTED, []);
     $connected = is_array($connected) ? $connected : [];
     $verified = $this->checks->verified($origin);
-    $verification = match (TRUE) {
-      $verified !== NULL => $this->t('Verified: the hub reached this address @time.', ['@time' => $this->dateFormatter->format($verified, 'medium')]),
-      Checks::isLocal($origin) => $this->t('Local addresses are never contacted by the hub.'),
-      default => $this->t('Not yet. The hub checks that it can reach this address.'),
-    };
+    if ($verified !== NULL) {
+      $verification = $this->t('Verified: the hub reached this address @time.', ['@time' => $this->dateFormatter->format($verified, 'medium')]);
+    }
+    elseif (Checks::isLocal($origin)) {
+      $verification = $this->t('Local addresses are never contacted by the hub.');
+    }
+    else {
+      $verification = $this->t('Not yet. The hub checks that it can reach this address.');
+    }
 
     $form['heading'] = ['#type' => 'html_tag', '#tag' => 'h2', '#value' => $this->t('Connection')];
     $rows = [
@@ -368,11 +409,19 @@ final class ConnectionForm extends FormBase {
   public function runChecks(array &$form, FormStateInterface $form_state): void {
     $this->checks->run();
     $worst = Checks::worst($this->checks->results());
-    match ($worst) {
-      'ok' => $this->messenger()->addStatus($this->t('All checks passed.')),
-      'warning' => $this->messenger()->addWarning($this->t('The checks finished with warnings.')),
-      default => $this->messenger()->addError($this->t('Some checks failed.')),
-    };
+    switch ($worst) {
+      case 'ok':
+        $this->messenger()->addStatus($this->t('All checks passed.'));
+        break;
+
+      case 'warning':
+        $this->messenger()->addWarning($this->t('The checks finished with warnings.'));
+        break;
+
+      default:
+        $this->messenger()->addError($this->t('Some checks failed.'));
+        break;
+    }
   }
 
 }

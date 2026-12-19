@@ -7,7 +7,6 @@
 
 declare(strict_types=1);
 
-use Drupal\Core\Hook\Attribute\LegacyRequirementsHook;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\useraccesshub\Accounts;
 use Drupal\useraccesshub\Hook\Requirements;
@@ -18,12 +17,10 @@ use Drupal\user\Entity\Role;
 /**
  * Implements hook_requirements().
  *
- * For Drupal 10.0 to 11.2; later cores use the Requirements hook class and
- * UserAccessHubRequirements instead.
+ * For every core on this line (Drupal 9 and 10).
  *
  * @phpstan-return array<string, array<string, mixed>>
  */
-#[LegacyRequirementsHook]
 function useraccesshub_requirements(string $phase): array {
   if ($phase !== 'install' && $phase !== 'runtime') {
     return [];

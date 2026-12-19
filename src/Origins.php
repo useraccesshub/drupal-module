@@ -21,6 +21,20 @@ use Drupal\Core\State\StateInterface;
 final class Origins {
 
   /**
+   * The state.
+   *
+   * @var \Drupal\Core\State\StateInterface
+   */
+  private $state;
+
+  /**
+   * The invalidator.
+   *
+   * @var \Drupal\Core\Cache\CacheTagsInvalidatorInterface|null
+   */
+  private $invalidator;
+
+  /**
    * State key: the registered origins.
    */
   public const STATE = 'useraccesshub.origins';
@@ -35,10 +49,10 @@ final class Origins {
    */
   public const CACHE_TAG = 'useraccesshub_origins';
 
-  public function __construct(
-    private readonly StateInterface $state,
-    private readonly ?CacheTagsInvalidatorInterface $invalidator = NULL,
-  ) {}
+  public function __construct(StateInterface $state, ?CacheTagsInvalidatorInterface $invalidator = NULL) {
+    $this->state = $state;
+    $this->invalidator = $invalidator;
+  }
 
   /**
    * Whether the hub has registered this origin as one of the site's.
@@ -60,7 +74,9 @@ final class Origins {
     }
     $origins[] = $origin;
     $this->state->set(self::STATE, array_slice($origins, -self::MAX));
-    $this->invalidator?->invalidateTags([self::CACHE_TAG]);
+    if ($this->invalidator !== NULL) {
+      $this->invalidator->invalidateTags([self::CACHE_TAG]);
+    }
   }
 
   /**
@@ -68,7 +84,9 @@ final class Origins {
    */
   public function clear(): void {
     $this->state->delete(self::STATE);
-    $this->invalidator?->invalidateTags([self::CACHE_TAG]);
+    if ($this->invalidator !== NULL) {
+      $this->invalidator->invalidateTags([self::CACHE_TAG]);
+    }
   }
 
   /**

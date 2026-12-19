@@ -1,0 +1,6 @@
+services:
+  useraccesshub.commands:
+    class: Drupal\useraccesshub\Commands\UserAccessHubCommands
+    arguments: ['@useraccesshub.disconnect']
+    tags:
+      - { name: drush.command }
