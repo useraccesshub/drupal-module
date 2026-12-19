@@ -229,7 +229,7 @@ final class Connector {
    */
   public function moduleVersion(): string {
     $version = $this->moduleList->getExtensionInfo('useraccesshub')['version'] ?? NULL;
-    return is_string($version) && preg_match('/^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$/', $version) ? $version : '3.3.x-dev';
+    return is_string($version) && preg_match('/^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$/', $version) ? $version : '3.2.x-dev';
   }
 
   /**
