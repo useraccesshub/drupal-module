@@ -1,0 +1,139 @@
+# Checks for the 3.1 line (Drupal 9 and 10, PHP 7.3 or later), which
+# drupal.org's GitLab CI templates no longer test on its lowest core. See
+# design/v2/testing.md in the docs repo.
+#
+# - lint: every PHP file on PHP 7.3, the lowest the line supports.
+# - static: phpcs (coder) and PHPStan level 6, analysed as PHP 7.3.
+# - tests: the PHPUnit suite on the lowest and highest core and PHP.
+#
+# The cores match the operations repo's test sites (local-sites/sites.csv).
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint, PHP 7.3
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '7.3'
+          coverage: none
+          tools: none
+      - name: php -l
+        run: find . -type f \( -name '*.php' -o -name '*.module' -o -name '*.install' -o -name '*.inc' \) -not -path './.git/*' -print0 | xargs -0 -n1 php -l
+
+  static:
+    name: phpcs and PHPStan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: module
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.1'
+          coverage: none
+          tools: composer:v2
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/composer
+          key: composer-static-${{ hashFiles('module/.github/site.sh') }}
+      # As the uah-d100 test site.
+      - name: Drupal 10.0
+        run: |
+          module/.github/site.sh 10.0.11 8.1.33 'drupal/coder:^8.3' 'phpstan/phpstan:^1.12' 'mglaman/phpstan-drupal:^1.3' \
+            'phpstan/extension-installer:^1.4' 'phpstan/phpstan-deprecation-rules:^1.2'
+          cp -r module drupal/web/modules/custom/useraccesshub
+      - name: phpcs
+        working-directory: drupal/web/modules/custom/useraccesshub
+        run: ../../../../vendor/bin/phpcs --standard=phpcs.xml.dist
+      - name: PHPStan
+        working-directory: drupal/web/modules/custom/useraccesshub
+        run: ../../../../vendor/bin/phpstan analyse --no-progress --memory-limit=1G -c phpstan.neon
+
+  tests:
+    name: PHPUnit, Drupal ${{ matrix.drupal }}, PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # As the uah-d90 and uah-d106 test sites.
+          - drupal: '9.0.14'
+            php: '7.3'
+            platform: '7.3.33'
+            dev: ''
+          - drupal: '10.6.23'
+            php: '8.3'
+            platform: '8.3.30'
+            dev: 'phpspec/prophecy-phpunit:^2'
+    services:
+      db:
+        image: mariadb:10.6
+        env:
+          MARIADB_DATABASE: db
+          MARIADB_USER: db
+          MARIADB_PASSWORD: db
+          MARIADB_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      SIMPLETEST_DB: mysql://db:db@127.0.0.1:3306/db
+      # Deprecation reports don't fail the run.
+      SYMFONY_DEPRECATIONS_HELPER: disabled
+      SIMPLETEST_BASE_URL: http://127.0.0.1:8888
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: module
+      # Composer runs on a current PHP; it resolves for the tests' PHP.
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+          tools: composer:v2
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/composer
+          key: composer-${{ matrix.drupal }}-${{ hashFiles('module/.github/site.sh') }}
+      - name: Drupal ${{ matrix.drupal }}
+        run: |
+          module/.github/site.sh ${{ matrix.drupal }} ${{ matrix.platform }} ${{ matrix.dev }}
+          cp -r module drupal/web/modules/custom/useraccesshub
+          mkdir -p drupal/web/sites/simpletest/browser_output
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          extensions: gd, pdo_mysql
+          tools: none
+      - name: Web server
+        working-directory: drupal/web
+        run: php -S 127.0.0.1:8888 .ht.router.php > "$RUNNER_TEMP/server.log" 2>&1 &
+      - name: PHPUnit
+        working-directory: drupal/web
+        env:
+          BROWSERTEST_OUTPUT_DIRECTORY: ${{ github.workspace }}/drupal/web/sites/simpletest/browser_output
+        run: ../vendor/bin/phpunit -c core modules/custom/useraccesshub/tests
+      - name: Web server log
+        if: failure()
+        run: tail -n 100 "$RUNNER_TEMP/server.log"
