@@ -5,3 +5,4 @@ core = 7.x
 php = 7.0
 configure = admin/config/people/useraccesshub
 files[] = tests/useraccesshub_foundation.test
+files[] = tests/useraccesshub_connect.test

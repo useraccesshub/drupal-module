@@ -1,23 +1,25 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<ruleset name="Module">
+<ruleset name="useraccesshub">
+  <description>Drupal coding standards for User Access Hub, for Drupal 7.</description>
   <file>.</file>
-  <arg name="extensions" value="php,module,inc,install,test,profile,theme,css,info,txt,md,yml"/>
-  <config name="drupal_core_version" value="7"/>
-
-  <!-- Initially include all Drupal and DrupalPractice sniffs. -->
-  <rule ref="vendor/drupal/coder/coder_sniffer/Drupal"/>
-  <rule ref="vendor/drupal/coder/coder_sniffer/DrupalPractice"/>
-
-  <!-- Use 's' to print the full sniff name in the report. -->
-  <!-- A '-' is prefixed to each of these, so s becomes -s, etc. -->
+  <exclude-pattern>*/vendor/*</exclude-pattern>
+  <arg name="extensions" value="php,module,inc,install,test,info,css,js,txt,md"/>
   <arg value="s"/>
-  <arg value="-colors"/>
-  <arg name='report-width' value='120'/>
-
-  <!-- Examples for how you disable rules you do not like. -->
-  <!-- Exclude a sniff from running on specific files. -->
+  <arg name="report-width" value="120"/>
+  <rule ref="Drupal"/>
+  <rule ref="DrupalPractice"/>
+  <!-- PHP 7.0, this line's lowest, has no [] destructuring or ?Type. -->
+  <rule ref="SlevomatCodingStandard.PHP.ShortList.LongListUsed">
+    <severity>0</severity>
+  </rule>
+  <rule ref="SlevomatCodingStandard.TypeHints.NullableTypeForNullDefaultValue.NullabilityTypeMissing">
+    <severity>0</severity>
+  </rule>
+  <!-- Drupal 7 test files hold several test cases each. -->
+  <rule ref="Squiz.Classes.ClassFileName.NoMatch">
+    <exclude-pattern>*.test</exclude-pattern>
+  </rule>
   <rule ref="Drupal.Files.TxtFileLineLength.TooLong">
-    <!-- Exclude .md files from the line limit rule. -->
-    <exclude-pattern>\.md</exclude-pattern>
+    <exclude-pattern>*.md</exclude-pattern>
   </rule>
 </ruleset>

@@ -73,10 +73,12 @@ final class FakeHub {
   }
 
   /**
-   * Publishes the key set at the fake hub.
+   * Points the site at the fake hub and publishes its key set there.
    */
   public function install() {
+    variable_set('useraccesshub_test_hub_url', self::HUB);
     variable_set(FakeHttp::KEYS, $this->keys());
+    drupal_static_reset('useraccesshub_service');
   }
 
   /**

@@ -78,6 +78,13 @@ final class Connection {
         $overrides[$key] = rtrim($value, '/');
       }
     }
+    // SimpleTest's sites share settings.php, so a test sets its fake hub in
+    // a variable, which counts only in a test: a request signed with the
+    // site's hash salt (drupal_valid_test_ua()), or the test runner.
+    $test = $settings->string('test_hub_url');
+    if (!isset($overrides['hub']) && $test !== '' && (drupal_valid_test_ua() || !empty($GLOBALS['drupal_test_info']['test_run_id']))) {
+      $overrides['hub'] = rtrim($test, '/');
+    }
     return new self($settings, $overrides);
   }
 

@@ -18,8 +18,9 @@ use Drupal\useraccesshub\Origins;
  * signature checked with openssl_verify (no JWT library). A jti is
  * recorded only after the signature is good, so forged tokens can't fill
  * the replay store, and it's recorded atomically (the table's primary key),
- * so two web servers can't both accept the same token. The hub sends tokens only to registered
- * environments, so a verified token's aud is recorded as one.
+ * so two web servers can't both accept the same token. The hub sends tokens
+ * only to registered environments, so a verified token's aud is recorded as
+ * one.
  */
 final class TokenVerifier {
 

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Drupal\useraccesshub;
 
-
 /**
  * The hub's public keys (sso-protocol.md §4, security.md A4).
  *

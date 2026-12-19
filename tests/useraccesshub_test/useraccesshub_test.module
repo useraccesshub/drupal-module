@@ -15,7 +15,7 @@ use Drupal\Tests\useraccesshub\FakeHttp;
  * @param string $url
  *   The URL.
  * @param array $options
- *   drupal_http_request()'s options.
+ *   The options drupal_http_request() was given.
  *
  * @return object
  *   The answer, as drupal_http_request() gives one.

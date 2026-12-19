@@ -1,0 +1,693 @@
+<?php
+
+/**
+ * @file
+ * Connecting, the managed roles, the checks and the settings tabs.
+ */
+
+use Drupal\Tests\useraccesshub\FakeClock;
+use Drupal\Tests\useraccesshub\FakeHttp;
+use Drupal\Tests\useraccesshub\FakeHub;
+use Drupal\useraccesshub\Checks;
+use Drupal\useraccesshub\Connect\ConnectFailed;
+use Drupal\useraccesshub\Connect\Connector;
+use Drupal\useraccesshub\Connection;
+use Drupal\useraccesshub\Jwt\Base64Url;
+use Drupal\useraccesshub\KeySet;
+use Drupal\useraccesshub\ManagedRoles;
+use Drupal\useraccesshub\Origins;
+use Drupal\useraccesshub\Settings;
+
+/**
+ * The Connect button's state, PKCE and exchange.
+ */
+class UserAccessHubConnectorTestCase extends DrupalWebTestCase {
+
+  const SITE = 'uahs_01HZZZZZZZZZZZZZZZZZZZZZZZ';
+  const ORIGIN = 'https://shop.example.com';
+
+  /**
+   * The time.
+   *
+   * @var \Drupal\Tests\useraccesshub\FakeClock
+   */
+  protected $clock;
+
+  /**
+   * The admin who connects.
+   *
+   * @var int
+   */
+  protected $admin = 1;
+
+  /**
+   * {@inheritdoc}
+   */
+  public static function getInfo() {
+    return [
+      'name' => 'Connector',
+      'description' => 'Starting and finishing a connection, and connecting another environment.',
+      'group' => 'User Access Hub',
+    ];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setUp() {
+    parent::setUp('useraccesshub', 'useraccesshub_test');
+    FakeHttp::enable();
+    $this->clock = new FakeClock();
+    variable_set('site_name', 'Acme <News>');
+    $editor = $this->role('Editor');
+    $reviewer = $this->role('Reviewer');
+    $this->role('Unmanaged');
+    variable_set('useraccesshub_roles', [$editor, $reviewer]);
+  }
+
+  /**
+   * Start sends the browser to the hub with state and a PKCE challenge.
+   */
+  public function testStart() {
+    $url = $this->connector()->start($this->admin, self::ORIGIN);
+    $this->assertIdentical(0, strpos($url, 'https://www.useraccesshub.com/connect?'), $url);
+    $query = $this->query($url);
+    $this->assertIdentical(self::ORIGIN, $query['origin']);
+    $this->assertIdentical(url('useraccesshub/connect'), $query['callback']);
+    $this->assertIdentical('S256', $query['code_challenge_method']);
+    $this->assertIdentical('Acme <News>', $query['name']);
+    $this->assertFalse(isset($query['site']), 'No site ID before connecting.');
+    $this->assertIdentical(1, preg_match('/^[A-Za-z0-9_-]{43}$/', $query['state']));
+    $started = variable_get('useraccesshub_' . Connector::STARTED)[$query['state']];
+    $this->assertIdentical($this->admin, $started['uid']);
+    $this->assertIdentical($query['code_challenge'], Base64Url::encode(hash('sha256', $started['verifier'], TRUE)));
+    $this->assertIdentical(1800000000 + 3600, variable_get('useraccesshub_' . Connector::STATE_PENDING)['expires']);
+  }
+
+  /**
+   * The callback exchanges the code and stores the connection.
+   */
+  public function testFinish() {
+    $connector = $this->connector([$this->exchanged()]);
+    $state = $this->started($connector);
+    $result = $connector->finish($this->admin, ['state' => $state, 'code' => 'uahc_code']);
+    $this->assertIdentical(self::SITE, $result['site']);
+    $this->assertFalse($result['environment']);
+    $sent = FakeHttp::sent()[0];
+    $this->assertIdentical('https://api.useraccesshub.com/v1/connect/exchange', $sent['url']);
+    $this->assertIdentical('POST', $sent['options']['method']);
+    $body = json_decode($sent['options']['data'], TRUE);
+    $this->assertIdentical('uahc_code', $body['code']);
+    $this->assertIdentical('drupal', $body['platform']);
+    $this->assertIdentical(VERSION, $body['platform_version']);
+    $this->assertIdentical('7.x-2.x-dev', $body['spoke_version']);
+    $roles = $this->roleIds();
+    $this->assertIdentical([
+      ['machine_name' => $roles['Editor'], 'label' => 'Editor', 'admin_level' => FALSE],
+      ['machine_name' => $roles['Reviewer'], 'label' => 'Reviewer', 'admin_level' => FALSE],
+    ], $body['roles']);
+
+    $connection = new Connection(new Settings());
+    $this->assertIdentical(self::SITE, $connection->siteId());
+    $this->assertIdentical('https://api.useraccesshub.com', $connection->issuer());
+    $this->assertIdentical('https://keys.useraccesshub.com/v1/keys.json', $connection->keysUrl());
+    $this->assertIdentical([self::ORIGIN], (new Origins(new Settings()))->all());
+    $this->assertIdentical('https://www.useraccesshub.com/hub/uahg_1/sites/' . self::SITE, variable_get('useraccesshub_' . Connector::STATE_CONNECTED)['hub_url']);
+    $this->assertNull(variable_get('useraccesshub_' . Connector::STATE_PENDING));
+    $this->assertIdentical($this->clock->now, $this->managedRoles()->lastRead(), 'The exchange counts as reading the roles.');
+    $this->assertFailed('expired', $connector, ['state' => $state, 'code' => 'uahc_code'], 'expired');
+  }
+
+  /**
+   * Wrong, foreign or missing state; a decline; a refused or failed exchange.
+   */
+  public function testFailures() {
+    $connector = $this->connector([
+      FakeHttp::json(400, ['detail' => 'The connect code is wrong, used or expired. Connect again from the site.']),
+      ['code' => -111, 'error' => 'Connection refused'],
+      FakeHttp::json(200, ['site' => 'nope']),
+    ]);
+    $this->assertFailed('expired', $connector, ['state' => 'made-up', 'code' => 'uahc_code']);
+    $this->assertFailed('expired', $connector, ['code' => 'uahc_code']);
+    $this->assertFailed('expired', $connector, ['state' => ['array'], 'code' => 'uahc_code']);
+    $state = $this->started($connector);
+    try {
+      $connector->finish(2, ['state' => $state, 'code' => 'uahc_code']);
+      $this->fail('Another admin finished the connection.');
+    }
+    catch (ConnectFailed $e) {
+      $this->assertIdentical('expired', $e->reason);
+    }
+    $this->assertFailed('declined', $connector, ['state' => $this->started($connector), 'error' => 'access_denied']);
+    $this->assertTrue(variable_get('useraccesshub_' . Connector::STATE_PENDING)['declined']);
+    $this->assertFailed('invalid', $connector, ['state' => $this->started($connector)]);
+    $this->assertFailed('refused', $connector, ['state' => $this->started($connector), 'code' => 'uahc_code'], 'The connect code is wrong');
+    $this->assertFailed('unreachable', $connector, ['state' => $this->started($connector), 'code' => 'uahc_code']);
+    $this->assertFailed('refused', $connector, ['state' => $this->started($connector), 'code' => 'uahc_code'], 'expected format');
+    $this->assertFalse((new Connection(new Settings()))->isConnected());
+    // A state is good for an hour.
+    $state = $this->started($connector);
+    $this->clock->now += Connector::LIFETIME;
+    $this->assertFailed('expired', $connector, ['state' => $state, 'code' => 'uahc_code']);
+  }
+
+  /**
+   * The request waiting for approval, a decline, and Start again.
+   */
+  public function testPending() {
+    $connector = $this->connector();
+    $this->assertNull($connector->pending(self::ORIGIN));
+    $first = $this->started($connector);
+    $pending = $connector->pending(self::ORIGIN);
+    $this->assertIdentical($first, $pending['state']);
+    $this->assertTrue(strpos($pending['url'], "state=$first") !== FALSE);
+    $this->assertNull($connector->pending('https://staging.example.com'), 'Waiting only at the address that started it.');
+
+    // Start again throws the first request away.
+    $second = $this->started($connector);
+    $this->assertIdentical($second, $connector->pending(self::ORIGIN)['state']);
+    $this->assertFailed('expired', $connector, ['state' => $first, 'code' => 'uahc_code']);
+
+    // A decline is shown until it expires.
+    $this->assertFailed('declined', $connector, ['state' => $second, 'error' => 'access_denied']);
+    $this->assertTrue($connector->pending(self::ORIGIN)['declined']);
+    $this->clock->now += Connector::LIFETIME;
+    $this->assertNull($connector->pending(self::ORIGIN));
+
+    $this->started($connector);
+    $connector->discardPending();
+    $this->assertNull($connector->pending(self::ORIGIN));
+    $this->assertIdentical([], variable_get('useraccesshub_' . Connector::STARTED));
+  }
+
+  /**
+   * A copied site ID: this address isn't connected until it's connected.
+   */
+  public function testConnectThisEnvironment() {
+    $connector = $this->connector([$this->exchanged(), $this->exchanged()]);
+    $this->assertIdentical('not_connected', $connector->status(self::ORIGIN));
+    $connector->finish($this->admin, ['state' => $this->started($connector), 'code' => 'uahc_code']);
+    $this->assertIdentical('connected', $connector->status(self::ORIGIN));
+    $this->assertIdentical('connected', $connector->status('https://SHOP.example.com'));
+
+    // The database is copied to staging: same site ID, new address.
+    $staging = 'https://staging.shop.example.com';
+    $this->assertIdentical('unregistered', $connector->status($staging));
+    $query = $this->query($connector->start($this->admin, $staging));
+    $this->assertIdentical(self::SITE, $query['site'], 'Connect this environment sends the site ID.');
+    $this->assertIdentical($staging, $query['origin']);
+    $result = $connector->finish($this->admin, ['state' => $query['state'], 'code' => 'uahc_code']);
+    $this->assertTrue($result['environment']);
+    $this->assertIdentical('connected', $connector->status($staging));
+    $this->assertIdentical('connected', $connector->status(self::ORIGIN));
+    $this->assertIdentical('unregistered', $connector->status('https://other.example.com'));
+    $this->assertIdentical([self::ORIGIN, $staging], (new Origins(new Settings()))->all());
+  }
+
+  /**
+   * A non-production hub: www from UAH_HUB_URL, the exchange at its API.
+   */
+  public function testNonProductionHub() {
+    $settings = new Settings();
+    $connection = new Connection($settings, ['hub' => 'https://api.useraccesshub.com.ddev.site']);
+    $connector = $this->connector([$this->exchanged()], $connection);
+    $url = $connector->start($this->admin, 'https://shop.ddev.site');
+    $this->assertIdentical(0, strpos($url, 'https://useraccesshub.com.ddev.site/connect?'), $url);
+    $connector->finish($this->admin, ['state' => $this->query($url)['state'], 'code' => 'uahc_code']);
+    $this->assertIdentical('https://api.useraccesshub.com.ddev.site/v1/connect/exchange', FakeHttp::sent()[0]['url']);
+  }
+
+  /**
+   * Managed roles: existing ones in the site's order, and the ceiling.
+   *
+   * Anonymous and Authenticated are never managed.
+   */
+  public function testManagedRoles() {
+    $roles = $this->roleIds();
+    $managed = $this->managedRoles();
+    $this->assertIdentical([$roles['Editor'], $roles['Reviewer']], $managed->ids());
+    $this->assertFalse(isset($managed->available()[(string) DRUPAL_AUTHENTICATED_RID]));
+    $this->assertFalse(isset($managed->available()[(string) DRUPAL_ANONYMOUS_RID]));
+    $this->assertTrue(isset($managed->available()[$roles['Unmanaged']]));
+
+    variable_set('useraccesshub_roles', [
+      $roles['Reviewer'],
+      (string) DRUPAL_AUTHENTICATED_RID,
+      '999',
+      $roles['Editor'],
+      7,
+    ]);
+    $this->assertIdentical([$roles['Editor'], $roles['Reviewer']], $managed->ids(), "Existing, manageable roles, in the site's order.");
+    $sent = [
+      $roles['Unmanaged'],
+      $roles['Editor'],
+      (string) DRUPAL_AUTHENTICATED_RID,
+      $roles['Editor'],
+      (int) $roles['Reviewer'],
+      NULL,
+      '999',
+    ];
+    $this->assertIdentical([$roles['Editor']], $managed->filter($sent), 'Strings only, managed only, once.');
+
+    // A deleted role leaves the list.
+    user_role_delete('Reviewer');
+    $this->assertIdentical([$roles['Editor']], $managed->ids());
+    $this->assertFalse(in_array($roles['Reviewer'], variable_get('useraccesshub_roles'), TRUE));
+
+    $this->assertNull($managed->lastRead());
+    $managed->recordRead();
+    $this->assertIdentical($this->clock->now, $managed->lastRead());
+  }
+
+  /**
+   * Asserts the callback fails for a reason.
+   */
+  protected function assertFailed($reason, Connector $connector, array $query, $message = '') {
+    try {
+      $connector->finish($this->admin, $query);
+      $this->fail("Finished when it should fail as $reason.");
+    }
+    catch (ConnectFailed $e) {
+      $this->assertIdentical($reason, $e->reason, $e->getMessage());
+      $this->assertTrue($message === '' || strpos($e->getMessage(), $message) !== FALSE, $e->getMessage());
+    }
+  }
+
+  /**
+   * Starts a connection and returns its state.
+   */
+  protected function started(Connector $connector) {
+    return $this->query($connector->start($this->admin, self::ORIGIN))['state'];
+  }
+
+  /**
+   * A URL's query.
+   */
+  protected function query($url) {
+    parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+    return $query;
+  }
+
+  /**
+   * The hub's answer to a good exchange.
+   */
+  protected function exchanged() {
+    return FakeHttp::json(200, [
+      'site' => self::SITE,
+      'environment' => 'uahe_1',
+      'group' => 'uahg_1',
+      'issuer' => 'https://api.useraccesshub.com',
+      'keys_url' => 'https://keys.useraccesshub.com/v1/keys.json',
+      'hub_url' => 'https://www.useraccesshub.com/hub/uahg_1/sites/' . self::SITE,
+    ]);
+  }
+
+  /**
+   * Creates a role and returns its ID, as a string.
+   */
+  protected function role($name) {
+    $role = (object) ['name' => $name];
+    user_role_save($role);
+    return (string) $role->rid;
+  }
+
+  /**
+   * The test roles' IDs, by name.
+   */
+  protected function roleIds() {
+    return array_map('strval', array_flip(user_roles()));
+  }
+
+  /**
+   * The managed roles.
+   */
+  protected function managedRoles() {
+    return new ManagedRoles(new Settings(), $this->clock);
+  }
+
+  /**
+   * A connector talking to the fake hub.
+   */
+  protected function connector(array $answers = [], Connection $connection = NULL) {
+    FakeHttp::queue($answers);
+    $settings = new Settings();
+    return new Connector($connection ?: new Connection($settings), $settings, $this->clock, new Origins($settings), $this->managedRoles());
+  }
+
+}
+
+/**
+ * The connection's own checks.
+ */
+class UserAccessHubChecksTestCase extends DrupalWebTestCase {
+
+  /**
+   * The time.
+   *
+   * @var \Drupal\Tests\useraccesshub\FakeClock
+   */
+  protected $clock;
+
+  /**
+   * {@inheritdoc}
+   */
+  public static function getInfo() {
+    return [
+      'name' => 'Checks',
+      'description' => 'Keys, clock, HTTPS and messages from the hub.',
+      'group' => 'User Access Hub',
+    ];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setUp() {
+    parent::setUp('useraccesshub', 'useraccesshub_test');
+    FakeHttp::enable();
+    variable_set('useraccesshub_site_id', 'uahs_01HZZZZZZZZZZZZZZZZZZZZZZZ');
+    $this->clock = new FakeClock();
+  }
+
+  /**
+   * Nothing run yet; then a good fetch with the clocks agreeing.
+   */
+  public function testHealthy() {
+    // Installing ran cron once.
+    variable_del('useraccesshub_' . Checks::STATE_RAN);
+    $checks = $this->checks([$this->keys($this->clock->now - 1)]);
+    $results = $checks->results();
+    $this->assertIdentical('warning', $results['keys']['level']);
+    $this->assertIdentical('warning', $results['clock']['level']);
+    $this->assertIdentical('ok', $results['messages']['level'], 'Newly connected sites wait for a message.');
+    $this->assertNull($checks->lastRun());
+    $checks->cron();
+    $this->assertIdentical($this->clock->now, $checks->lastRun());
+    $results = $checks->results();
+    $this->assertIdentical('ok', $results['keys']['level']);
+    $this->assertIdentical('ok', $results['clock']['level']);
+    $this->assertIdentical('Correct: within 1 second of the hub', (string) $results['clock']['value']);
+    $this->assertIdentical('ok', $results['https']['level']);
+    $this->assertIdentical('ok', Checks::worst($results));
+    // Cron runs them again only after an hour.
+    $this->clock->now += 1800;
+    $checks->cron();
+    $this->assertIdentical($this->clock->now - 1800, $checks->lastRun());
+    $this->assertIdentical(1, count(FakeHttp::sent()));
+  }
+
+  /**
+   * A clock more than 30 seconds out is an error.
+   */
+  public function testClock() {
+    $checks = $this->checks([$this->keys($this->clock->now + 47)]);
+    $checks->run();
+    $result = $checks->results()['clock'];
+    $this->assertIdentical('error', $result['level']);
+    $this->assertIdentical('47 seconds slow', (string) $result['value']);
+    $this->assertTrue(strpos($result['description'], 'NTP') !== FALSE);
+    cache_clear_all(KeySet::CID, KeySet::BIN);
+    $checks = $this->checks([$this->keys($this->clock->now - 31)]);
+    $checks->run();
+    $this->assertIdentical('31 seconds fast', (string) $checks->results()['clock']['value']);
+  }
+
+  /**
+   * A failed fetch: a warning with old keys, an error with none.
+   */
+  public function testKeysFailing() {
+    $failure = ['code' => -111, 'error' => 'Connection refused'];
+    $checks = $this->checks([$failure]);
+    $checks->run();
+    $this->assertIdentical('error', $checks->results()['keys']['level']);
+    $this->assertTrue(strpos($checks->results()['keys']['description'], 'no keys yet') !== FALSE);
+
+    $checks = $this->checks([$this->keys($this->clock->now), $failure]);
+    $checks->run();
+    $this->clock->now += 3600;
+    $checks->run();
+    $result = $checks->results()['keys'];
+    $this->assertIdentical('warning', $result['level']);
+    $this->assertTrue(strpos($result['description'], 'Connection refused') !== FALSE, $result['description']);
+    $this->assertTrue(strpos($result['description'], 'keeps using the keys') !== FALSE);
+  }
+
+  /**
+   * HTTPS on every registered public address; local ones may use http.
+   */
+  public function testHttps() {
+    $origins = new Origins(new Settings());
+    $origins->add('https://shop.example.com');
+    $origins->add('http://shop.ddev.site');
+    $origins->add('http://localhost:8080');
+    $checks = $this->checks([]);
+    $this->assertIdentical('ok', $checks->results()['https']['level']);
+    $origins->add('http://staging.example.com');
+    $result = $checks->results()['https'];
+    $this->assertIdentical('error', $result['level']);
+    $this->assertTrue(strpos($result['description'], 'http://staging.example.com') !== FALSE);
+    $this->assertFalse(strpos($result['description'], 'ddev'));
+  }
+
+  /**
+   * Messages from the hub: a warning after 2 days without one.
+   */
+  public function testMessages() {
+    $checks = $this->checks([]);
+    variable_set('useraccesshub_' . Connector::STATE_CONNECTED, ['connected' => $this->clock->now]);
+    $this->clock->now += 3 * 86400;
+    $result = $checks->results()['messages'];
+    $this->assertIdentical('warning', $result['level'], 'No message since connecting 3 days ago.');
+    $this->assertTrue(strpos($result['description'], '/spoke/api/') !== FALSE);
+    $checks->recordMessage('package report');
+    $this->assertIdentical('ok', $checks->results()['messages']['level']);
+    $this->assertTrue(strpos($checks->results()['messages']['description'], 'package report') !== FALSE);
+    $this->clock->now += 2 * 86400 + 1;
+    $this->assertIdentical('None for 2 days', (string) $checks->results()['messages']['value']);
+    $this->assertIdentical('warning', Checks::worst($checks->results()));
+
+    // Verification is recorded per address.
+    $this->assertNull($checks->verified('https://shop.example.com'));
+    $checks->recordMessage('verification', 'https://Shop.example.com');
+    $this->assertIdentical($this->clock->now, $checks->verified('https://shop.example.com'));
+    $this->assertNull($checks->verified('https://other.example.com'));
+  }
+
+  /**
+   * Local development addresses.
+   */
+  public function testIsLocal() {
+    $locals = [
+      'http://localhost',
+      'http://localhost:8080',
+      'http://127.0.0.1:8888',
+      'https://shop.ddev.site',
+      'https://shop.lndo.site',
+      'http://shop.test',
+    ];
+    foreach ($locals as $local) {
+      $this->assertTrue(Checks::isLocal($local), $local);
+    }
+    foreach (['https://shop.example.com', 'https://ddev.site.example.com', 'https://test.example.com'] as $public) {
+      $this->assertFalse(Checks::isLocal($public), $public);
+    }
+  }
+
+  /**
+   * A key set answer with the hub's Date.
+   */
+  protected function keys($date) {
+    $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+    return FakeHttp::json(200, ['keys' => [FakeHub::jwk($key, 'k1')]], [
+      'etag' => '"1"',
+      'date' => gmdate('D, d M Y H:i:s', $date) . ' GMT',
+    ]);
+  }
+
+  /**
+   * Checks with a fake key set server.
+   */
+  protected function checks(array $answers) {
+    FakeHttp::queue($answers);
+    $settings = new Settings();
+    $connection = new Connection($settings);
+    return new Checks($connection, new KeySet($connection, $settings, $this->clock), new Origins($settings), $settings, $this->clock);
+  }
+
+}
+
+/**
+ * The settings tabs, through the browser.
+ */
+class UserAccessHubSettingsTestCase extends DrupalWebTestCase {
+
+  const SITE = 'uahs_01HZZZZZZZZZZZZZZZZZZZZZZZ';
+
+  /**
+   * The fake hub.
+   *
+   * @var \Drupal\Tests\useraccesshub\FakeHub
+   */
+  protected $hub;
+
+  /**
+   * The editor role's ID.
+   *
+   * @var string
+   */
+  protected $editor;
+
+  /**
+   * {@inheritdoc}
+   */
+  public static function getInfo() {
+    return [
+      'name' => 'Settings tabs',
+      'description' => 'Connect, Managed roles, Login and the Status report.',
+      'group' => 'User Access Hub',
+    ];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setUp() {
+    parent::setUp('useraccesshub', 'useraccesshub_test');
+    FakeHttp::enable();
+    $this->hub = new FakeHub();
+    $this->hub->install();
+    $role = (object) ['name' => 'Editor'];
+    user_role_save($role);
+    $this->editor = (string) $role->rid;
+  }
+
+  /**
+   * Connect, approve at the hub, come back connected; a state works once.
+   */
+  public function testConnect() {
+    $this->drupalLogin($this->drupalCreateUser(['administer user access hub', 'administer site configuration']));
+    $this->drupalGet('admin/config/people/useraccesshub');
+    $this->assertText('This site uses a non-production hub');
+    $this->assertText('No roles are ticked yet');
+    $this->assertLink('Managed roles');
+    $this->assertLink('Login');
+    $this->drupalGet('admin/reports/status');
+    $this->assertText('Not connected');
+
+    $this->drupalPost('admin/config/people/useraccesshub/roles', ["useraccesshub_roles[{$this->editor}]" => TRUE], 'Save configuration');
+    $this->assertFieldChecked('edit-useraccesshub-roles-' . $this->editor);
+    $this->assertText('not read yet');
+
+    $query = $this->connectButton('Connect to User Access Hub');
+    $this->assertIdentical($this->origin(), $query['origin']);
+    $this->assertIdentical(url('useraccesshub/connect', ['absolute' => FALSE]), $query['callback']);
+    $this->assertIdentical('S256', $query['code_challenge_method']);
+    $this->drupalGet('admin/config/people/useraccesshub');
+    $this->assertText('Waiting for approval');
+    $this->assertLink('Continue in User Access Hub');
+
+    $this->hub->expectExchange('code-1', $query['code_challenge'], self::SITE);
+    $this->drupalGet('useraccesshub/connect', ['query' => ['code' => 'code-1', 'state' => $query['state']]]);
+    $this->assertText("Connected. Nobody can log in through the hub until they're given access.");
+    $this->assertText(self::SITE);
+    // The site fetched the fake hub's keys, and its clock agrees.
+    $this->assertText('Correct: within');
+    $this->assertLink('Open this site in User Access Hub');
+    $this->refreshVariables();
+    $this->assertIdentical(self::SITE, variable_get('useraccesshub_site_id'));
+    // The Status report made a request of its own first.
+    $exchange = NULL;
+    foreach (FakeHttp::sent() as $sent) {
+      if ($sent['url'] === FakeHub::HUB . '/v1/connect/exchange') {
+        $exchange = json_decode($sent['options']['data'], TRUE);
+      }
+    }
+    $this->assertIdentical([['machine_name' => $this->editor, 'label' => 'Editor', 'admin_level' => FALSE]], $exchange['roles']);
+
+    $this->drupalPost(NULL, [], 'Run checks now');
+    $this->assertText('All checks passed.');
+    $this->drupalGet('admin/reports/status');
+    $this->assertText('User Access Hub');
+    $this->assertNoText('Not connected');
+
+    // A state is used once.
+    $this->drupalGet('useraccesshub/connect', ['query' => ['code' => 'code-1', 'state' => $query['state']]]);
+    $this->assertText('This connection request has expired or was started by someone else.');
+
+    // A copy at another address: Connect this environment.
+    variable_set('useraccesshub_origins', ['https://elsewhere.example.com']);
+    $this->drupalGet('admin/config/people/useraccesshub');
+    $this->assertText("This address isn't connected to User Access Hub.");
+    $query = $this->connectButton('Connect this environment');
+    $this->assertIdentical(self::SITE, $query['site']);
+  }
+
+  /**
+   * A code the hub doesn't accept, and a decline, leave the site unconnected.
+   */
+  public function testRefused() {
+    $this->drupalLogin($this->drupalCreateUser(['administer user access hub']));
+    $query = $this->connectButton('Connect to User Access Hub');
+    $this->hub->expectExchange('code-1', 'another-challenge', self::SITE);
+    $this->drupalGet('useraccesshub/connect', ['query' => ['code' => 'code-1', 'state' => $query['state']]]);
+    $this->assertText('The connect code is wrong or was already used.');
+    $this->assertText('Waiting for approval', 'The request is still waiting.');
+
+    $query = $this->connectButton('Start again');
+    $this->drupalGet('useraccesshub/connect', ['query' => ['error' => 'access_denied', 'state' => $query['state']]]);
+    $this->assertText('The connection was declined in User Access Hub.');
+    $this->assertFieldByXPath('//input[@type="submit"]', 'Start again');
+    $this->refreshVariables();
+    $this->assertNull(variable_get('useraccesshub_site_id'));
+
+    // Only admins of the module.
+    $this->drupalLogin($this->drupalCreateUser());
+    $this->drupalGet('admin/config/people/useraccesshub');
+    $this->assertResponse(403);
+    $this->drupalGet('useraccesshub/connect', ['query' => ['code' => 'code-1', 'state' => $query['state']]]);
+    $this->assertResponse(403);
+  }
+
+  /**
+   * The Login tab: defaults, saving, and what it refuses.
+   */
+  public function testLogin() {
+    $this->drupalLogin($this->drupalCreateUser(['administer user access hub']));
+    $this->drupalGet('admin/config/people/useraccesshub/login');
+    $this->assertOptionSelected('edit-session-lifetime', '43200');
+    $this->assertFieldByName('redirect', '/user');
+    $this->assertText('drush uli');
+    $this->drupalPost(NULL, ['session_lifetime' => '3600', 'redirect' => ' /node/1 '], 'Save configuration');
+    $this->assertText('The configuration options have been saved.');
+    $this->refreshVariables();
+    $this->assertIdentical(3600, variable_get('useraccesshub_session_lifetime'));
+    $this->assertIdentical('/node/1', variable_get('useraccesshub_redirect'));
+    foreach (['https://evil.example.com', '//evil.example.com', '/\\evil.example.com', 'node/1', '/a b'] as $bad) {
+      $this->drupalPost(NULL, ['redirect' => $bad], 'Save configuration');
+      $this->assertText('A path on this site, starting with a single /', $bad);
+    }
+    $this->refreshVariables();
+    $this->assertIdentical('/node/1', variable_get('useraccesshub_redirect'));
+  }
+
+  /**
+   * Presses a connect button and returns the hub URL's query.
+   */
+  protected function connectButton($button) {
+    variable_set('simpletest_maximum_redirects', 0);
+    $this->drupalPost('admin/config/people/useraccesshub', [], $button);
+    variable_del('simpletest_maximum_redirects');
+    $location = $this->drupalGetHeader('location');
+    $this->assertIdentical(0, strpos((string) $location, FakeHub::WWW . '/connect?'), "Sent to the hub: $location");
+    parse_str((string) parse_url((string) $location, PHP_URL_QUERY), $query);
+    return $query;
+  }
+
+  /**
+   * This site's address, as the module sees it.
+   */
+  protected function origin() {
+    return strtolower($GLOBALS['base_root']);
+  }
+
+}

@@ -8,9 +8,12 @@
  * loaded by the autoloader below. useraccesshub_service() builds them.
  */
 
+use Drupal\useraccesshub\Checks;
+use Drupal\useraccesshub\Connect\Connector;
 use Drupal\useraccesshub\Connection;
 use Drupal\useraccesshub\Jwt\TokenVerifier;
 use Drupal\useraccesshub\KeySet;
+use Drupal\useraccesshub\ManagedRoles;
 use Drupal\useraccesshub\Origins;
 use Drupal\useraccesshub\Settings;
 use Drupal\useraccesshub\SystemClock;
@@ -45,8 +48,8 @@ function _useraccesshub_autoload($class) {
  * Tests replace one by setting it in drupal_static('useraccesshub_service').
  *
  * @param string $name
- *   The service: settings, clock, connection, origins, key_set or
- *   token_verifier.
+ *   The service: settings, clock, connection, origins, key_set,
+ *   token_verifier, managed_roles, connector or checks.
  *
  * @return object
  *   The service.
@@ -79,11 +82,92 @@ function useraccesshub_service($name) {
         $services[$name] = new TokenVerifier(useraccesshub_service('connection'), useraccesshub_service('key_set'), useraccesshub_service('clock'), useraccesshub_service('origins'));
         break;
 
+      case 'managed_roles':
+        $services[$name] = new ManagedRoles(useraccesshub_service('settings'), useraccesshub_service('clock'));
+        break;
+
+      case 'connector':
+        $services[$name] = new Connector(useraccesshub_service('connection'), useraccesshub_service('settings'), useraccesshub_service('clock'), useraccesshub_service('origins'), useraccesshub_service('managed_roles'));
+        break;
+
+      case 'checks':
+        $services[$name] = new Checks(useraccesshub_service('connection'), useraccesshub_service('key_set'), useraccesshub_service('origins'), useraccesshub_service('settings'), useraccesshub_service('clock'));
+        break;
+
       default:
         throw new InvalidArgumentException("No User Access Hub service $name.");
     }
   }
   return $services[$name];
+}
+
+/**
+ * This site's address, as scheme://host[:port], lowercase.
+ */
+function useraccesshub_origin() {
+  return strtolower((string) $GLOBALS['base_root']);
+}
+
+/**
+ * The longest login session through the hub, in seconds.
+ */
+function useraccesshub_session_lifetime() {
+  $lifetime = useraccesshub_service('settings')->get('session_lifetime', 43200);
+  return is_numeric($lifetime) && $lifetime > 0 ? (int) $lifetime : 43200;
+}
+
+/**
+ * Implements hook_menu().
+ */
+function useraccesshub_menu() {
+  $admin = [
+    'access arguments' => ['administer user access hub'],
+    'file' => 'useraccesshub.admin.inc',
+  ];
+  $items['admin/config/people/useraccesshub'] = [
+    'title' => 'User Access Hub',
+    'description' => 'Connect the site to User Access Hub and choose the roles it may give.',
+    'page callback' => 'drupal_get_form',
+    'page arguments' => ['useraccesshub_connection_form'],
+  ] + $admin;
+  $items['admin/config/people/useraccesshub/connection'] = [
+    'title' => 'Connection',
+    'type' => MENU_DEFAULT_LOCAL_TASK,
+    'weight' => 0,
+  ];
+  $items['admin/config/people/useraccesshub/roles'] = [
+    'title' => 'Managed roles',
+    'page callback' => 'drupal_get_form',
+    'page arguments' => ['useraccesshub_roles_form'],
+    'type' => MENU_LOCAL_TASK,
+    'weight' => 1,
+  ] + $admin;
+  $items['admin/config/people/useraccesshub/login'] = [
+    'title' => 'Login',
+    'page callback' => 'drupal_get_form',
+    'page arguments' => ['useraccesshub_login_form'],
+    'type' => MENU_LOCAL_TASK,
+    'weight' => 2,
+  ] + $admin;
+  $items[Connector::CALLBACK_PATH] = [
+    'title' => 'Connect to User Access Hub',
+    'page callback' => 'useraccesshub_connect_callback',
+    'type' => MENU_CALLBACK,
+  ] + $admin;
+  return $items;
+}
+
+/**
+ * Implements hook_user_role_delete().
+ *
+ * A deleted role leaves the managed roles.
+ */
+function useraccesshub_user_role_delete($role) {
+  $settings = useraccesshub_service('settings');
+  $roles = $settings->get('roles', []);
+  if (is_array($roles)) {
+    $settings->set('roles', array_values(array_diff(array_map('strval', $roles), [(string) $role->rid])));
+  }
 }
 
 /**
@@ -105,4 +189,5 @@ function useraccesshub_permission() {
 function useraccesshub_cron() {
   // Tokens past their expiry can't be replayed, so their jtis can go.
   useraccesshub_service('token_verifier')->purge();
+  useraccesshub_service('checks')->cron();
 }

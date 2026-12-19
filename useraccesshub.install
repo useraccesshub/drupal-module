@@ -5,7 +5,7 @@
  * Requirements, schema, uninstall and updates for User Access Hub.
  */
 
-use Drupal\useraccesshub\Jwt\TokenVerifier;
+use Drupal\useraccesshub\Checks;
 use Drupal\useraccesshub\KeySet;
 use Drupal\useraccesshub\Settings;
 
@@ -13,16 +13,77 @@ use Drupal\useraccesshub\Settings;
  * Implements hook_requirements().
  */
 function useraccesshub_requirements($phase) {
-  $requirements = [];
-  if (!function_exists('openssl_verify')) {
-    $requirements['useraccesshub_openssl'] = [
-      'title' => t('User Access Hub'),
-      'value' => t('OpenSSL missing'),
-      'description' => t("PHP's OpenSSL extension is needed to check User Access Hub's signatures."),
-      'severity' => REQUIREMENT_ERROR,
+  $t = get_t();
+  $openssl = function_exists('openssl_verify');
+  $requirements = [
+    'useraccesshub_openssl' => [
+      'title' => $t('OpenSSL for User Access Hub'),
+      'value' => $openssl ? $t('Available') : $t('Missing'),
+      'description' => $openssl ? '' : $t("User Access Hub checks the hub's signatures with PHP's OpenSSL extension. Ask your host to enable it."),
+      'severity' => $openssl ? REQUIREMENT_OK : REQUIREMENT_ERROR,
+    ],
+  ];
+  if ($phase !== 'runtime') {
+    return $requirements;
+  }
+  $connection = useraccesshub_service('connection');
+  if (!$connection->isProductionHub()) {
+    $requirements['useraccesshub_hub'] = [
+      'title' => $t('User Access Hub address'),
+      'value' => check_plain($connection->hubUrl()),
+      'description' => $t('This site uses a non-production hub, set with UAH_HUB_URL in settings.php. Remove it before going live.'),
+      'severity' => REQUIREMENT_WARNING,
     ];
   }
+  $requirements['useraccesshub_connection'] = _useraccesshub_requirements_connection();
   return $requirements;
+}
+
+/**
+ * The connection's requirement for the Status report.
+ *
+ * Not connected, not connected at this address, or the checks' results.
+ */
+function _useraccesshub_requirements_connection() {
+  $settings = url('admin/config/people/useraccesshub');
+  $requirement = ['title' => t('User Access Hub')];
+  $origin = useraccesshub_origin();
+  $status = useraccesshub_service('connector')->status($origin);
+  if ($status === 'not_connected') {
+    return $requirement + [
+      'value' => t('Not connected'),
+      'description' => t('Nobody can log in through the hub until this site is <a href="@settings">connected</a>.', ['@settings' => $settings]),
+      'severity' => REQUIREMENT_WARNING,
+    ];
+  }
+  if ($status === 'unregistered') {
+    return $requirement + [
+      'value' => t("This address isn't connected"),
+      'description' => t('Logins through the hub are refused at @origin until you <a href="@settings">connect this environment</a>.', [
+        '@origin' => $origin,
+        '@settings' => $settings,
+      ]),
+      'severity' => REQUIREMENT_WARNING,
+    ];
+  }
+  $results = useraccesshub_service('checks')->results();
+  $worst = Checks::worst($results);
+  $problems = [];
+  foreach ($results as $result) {
+    if ($result['level'] !== 'ok') {
+      $problems[] = $result['title'] . ': ' . $result['value'] . ($result['description'] !== NULL ? '. ' . $result['description'] : '');
+    }
+  }
+  $values = [
+    'ok' => [t('Connected'), REQUIREMENT_OK],
+    'warning' => [t('Connected, with warnings'), REQUIREMENT_WARNING],
+    'error' => [t('Connected, but checks are failing'), REQUIREMENT_ERROR],
+  ];
+  return $requirement + [
+    'value' => $values[$worst][0],
+    'description' => $problems === [] ? '' : theme('item_list', ['items' => $problems]) . t('See the <a href="@settings">Connection tab</a>.', ['@settings' => $settings]),
+    'severity' => $values[$worst][1],
+  ];
 }
 
 /**
