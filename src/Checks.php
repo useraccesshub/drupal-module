@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Drupal\useraccesshub;
 
-use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\Core\State\StateInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
@@ -53,7 +52,7 @@ final class Checks {
   /**
    * The time.
    *
-   * @var \Drupal\Component\Datetime\TimeInterface
+   * @var \Drupal\useraccesshub\ClockInterface
    */
   private $time;
 
@@ -101,7 +100,7 @@ final class Checks {
    */
   const LOCAL_HOST = '/^(localhost|127\.0\.0\.1|\[::1\]|.+\.(ddev\.site|lndo\.site|test|localhost))$/';
 
-  public function __construct(Connection $connection, KeySet $keySet, Origins $origins, StateInterface $state, TimeInterface $time, DateFormatterInterface $dateFormatter, TranslationInterface $translation) {
+  public function __construct(Connection $connection, KeySet $keySet, Origins $origins, StateInterface $state, ClockInterface $time, DateFormatterInterface $dateFormatter, TranslationInterface $translation) {
     $this->connection = $connection;
     $this->keySet = $keySet;
     $this->origins = $origins;

@@ -2,6 +2,8 @@ name: User Access Hub
 description: Log in to this site through User Access Hub, which manages people and their roles across many sites.
 package: User Access Hub
 type: module
-core_version_requirement: ^8.8 || ^9
-php: 7.0.8
+core: 8.x
+# Read from Drupal 8.7.7; earlier cores read core.
+core_version_requirement: ^8
+php: 7.0
 configure: useraccesshub.settings

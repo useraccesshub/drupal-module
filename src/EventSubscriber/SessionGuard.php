@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\useraccesshub\EventSubscriber;
 
-use Drupal\Component\Datetime\TimeInterface;
+use Drupal\useraccesshub\ClockInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
@@ -66,7 +66,7 @@ final class SessionGuard implements EventSubscriberInterface {
   /**
    * The time.
    *
-   * @var \Drupal\Component\Datetime\TimeInterface
+   * @var \Drupal\useraccesshub\ClockInterface
    */
   private $time;
 
@@ -94,7 +94,7 @@ final class SessionGuard implements EventSubscriberInterface {
    */
   const SIGN_IN_ROUTES = ['useraccesshub.sso_start', 'useraccesshub.sso', 'user.logout', 'user.logout.confirm'];
 
-  public function __construct(AccountProxyInterface $currentUser, Accounts $accounts, ConfigFactoryInterface $configFactory, Sessions $sessions, TimeInterface $time, LoggerInterface $logger) {
+  public function __construct(AccountProxyInterface $currentUser, Accounts $accounts, ConfigFactoryInterface $configFactory, Sessions $sessions, ClockInterface $time, LoggerInterface $logger) {
     $this->currentUser = $currentUser;
     $this->accounts = $accounts;
     $this->configFactory = $configFactory;
@@ -105,6 +105,9 @@ final class SessionGuard implements EventSubscriberInterface {
 
   /**
    * {@inheritdoc}
+   *
+   * @return array<string, mixed>
+   *   The events, with their methods.
    */
   public static function getSubscribedEvents(): array {
     // After AuthenticationSubscriber::onKernelRequestFilterProvider (31).

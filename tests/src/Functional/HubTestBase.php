@@ -92,18 +92,17 @@ abstract class HubTestBase extends BrowserTestBase {
   /**
    * The test browser.
    *
-   * DrupalTestBrowser from Drupal 9.1, Goutte's client before it: an
-   * AbstractBrowser on Symfony 4.3 and later, a Client on Symfony 3.4.
+   * Goutte's client: a BrowserKit Client on Drupal 8's Symfony 2.8 and 3.4.
    *
-   * @return \Symfony\Component\BrowserKit\AbstractBrowser|\Symfony\Component\BrowserKit\Client
+   * @return \Symfony\Component\BrowserKit\Client
    *   The browser.
    */
   protected function browser() {
     $driver = $this->getSession()->getDriver();
-    $this->assertInstanceOf(BrowserKitDriver::class, $driver);
-    $browser = $driver->getClient();
-    $this->assertTrue(method_exists($browser, 'getCookieJar'));
-    return $browser;
+    if (!$driver instanceof BrowserKitDriver) {
+      throw new \LogicException('The tests need the BrowserKit driver.');
+    }
+    return $driver->getClient();
   }
 
   /**

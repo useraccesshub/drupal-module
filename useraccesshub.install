@@ -101,7 +101,7 @@ function useraccesshub_uninstall() {
   if ($linked > 0) {
     $message = new TranslatableMarkup('The @count accounts linked to User Access Hub were kept as normal accounts. To block or delete them instead, run the uah:disconnect command (drush or dr) before uninstalling.', ['@count' => $linked]);
     \Drupal::logger('useraccesshub')->warning((string) $message);
-    \Drupal::messenger()->addWarning($message);
+    \Drupal::service('useraccesshub.messages')->warning($message);
   }
   \Drupal::service('useraccesshub.disconnect')->forget();
   \Drupal::state()->deleteMultiple([KeySet::STATE_RETRY]);

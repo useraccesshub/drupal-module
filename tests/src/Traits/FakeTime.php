@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\useraccesshub\Traits;
 
-use Drupal\Component\Datetime\TimeInterface;
+use Drupal\useraccesshub\ClockInterface;
 
 /**
  * A clock tests can move.
  */
-final class FakeTime implements TimeInterface {
+final class FakeTime implements ClockInterface {
 
   /**
    * Seconds since the epoch.
@@ -38,21 +38,7 @@ final class FakeTime implements TimeInterface {
   /**
    * {@inheritdoc}
    */
-  public function getRequestMicroTime(): float {
-    return $this->now;
-  }
-
-  /**
-   * {@inheritdoc}
-   */
   public function getCurrentTime(): int {
-    return $this->now;
-  }
-
-  /**
-   * {@inheritdoc}
-   */
-  public function getCurrentMicroTime(): float {
     return $this->now;
   }
 

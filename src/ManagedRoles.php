@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Drupal\useraccesshub;
 
-use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountInterface;
@@ -44,7 +43,7 @@ final class ManagedRoles {
   /**
    * The time.
    *
-   * @var \Drupal\Component\Datetime\TimeInterface
+   * @var \Drupal\useraccesshub\ClockInterface
    */
   private $time;
 
@@ -58,7 +57,7 @@ final class ManagedRoles {
    */
   const BUILT_IN = [AccountInterface::ANONYMOUS_ROLE, AccountInterface::AUTHENTICATED_ROLE];
 
-  public function __construct(ConfigFactoryInterface $configFactory, EntityTypeManagerInterface $entityTypeManager, StateInterface $state, TimeInterface $time) {
+  public function __construct(ConfigFactoryInterface $configFactory, EntityTypeManagerInterface $entityTypeManager, StateInterface $state, ClockInterface $time) {
     $this->configFactory = $configFactory;
     $this->entityTypeManager = $entityTypeManager;
     $this->state = $state;

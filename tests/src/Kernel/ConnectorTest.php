@@ -338,7 +338,7 @@ final class ConnectorTest extends KernelTestBase {
       $this->container->get('keyvalue.expirable'),
       $this->container->get('state'),
       new Client(['handler' => $stack]),
-      $this->container->get('extension.list.module'),
+      $this->container->get('useraccesshub.extensions'),
       $this->clock,
       new NullLogger(),
       $this->container->get('useraccesshub.origins'),

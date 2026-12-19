@@ -34,20 +34,25 @@ Shared helpers (`FakeHub`, `FakeTime`, `LegacySchema`) live in
 `tests/src/Traits`: before Drupal 10.3, core's test bootstrap registers
 only the suite folders and `Traits` for a module's tests.
 
-## Drupal 8 and 9
+## Drupal 8
 
-The module's code is PHP 7.0; the tests are PHP 7.1, because Drupal 9's
-PHPUnit wants `setUp(): void`.
+The module's code is PHP 7.0, for Drupal 8.0 to 8.9; the tests are PHP
+7.1 and run on Drupal 8.8 and 8.9. Earlier cores have no
+`drupal/core-dev` and lock PHPUnit 4.8, older than the assertions the
+tests use, so the journey test in User Access Hub's own end-to-end suite
+covers Drupal 8.0 to 8.7: it connects a site, signs people in and blocks
+them on each core.
 
 Kernel tests call `installLegacySchema()` after `parent::setUp()`: it
 installs the `sequences` and `key_value_expire` tables where the core's
-system module still defines them (Drupal 9 doesn't create them on
-demand). On Drupal 9.0 the session-guard test also starts a PHP session,
-because that core's logout calls `session_destroy()` even on the command
-line. Drupal 8 rebuilds the session with the container after an
-uninstall, so a kernel test checks the uninstall warning in the log
-rather than the messenger. On PHP 8.1 or later, Drupal 9's PHPUnit 9 needs
-`phpspec/prophecy-phpunit:^2` next to `drupal/core-dev`.
+system module still defines them. Drupal 8 rebuilds the session with the
+container after an uninstall, so a kernel test checks the uninstall
+warning in the log rather than the messenger.
+
+The module bridges what Drupal 8.0 to 8.7 lack, each in one class:
+`SystemClock` (the time service, Drupal 8.3), `Messages` (the messenger,
+8.5), `Extensions` (the extension lists, 8.6) and `StateCookie`
+(SameSite=None, which Symfony can set only from late 3.4 releases).
 
 ## Static analysis
 

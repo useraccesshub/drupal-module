@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\useraccesshub\Jwt;
 
-use Drupal\Component\Datetime\TimeInterface;
+use Drupal\useraccesshub\ClockInterface;
 use Drupal\Core\KeyValueStore\KeyValueExpirableFactoryInterface;
 use Drupal\useraccesshub\Connection;
 use Drupal\useraccesshub\KeySet;
@@ -49,7 +49,7 @@ final class TokenVerifier {
   /**
    * The time.
    *
-   * @var \Drupal\Component\Datetime\TimeInterface
+   * @var \Drupal\useraccesshub\ClockInterface
    */
   private $time;
 
@@ -61,7 +61,7 @@ final class TokenVerifier {
   private $origins;
 
   /**
-   * Clock leeway, in seconds.
+   * ClockInterface leeway, in seconds.
    */
   const LEEWAY = 30;
 
@@ -86,7 +86,7 @@ final class TokenVerifier {
    */
   const JTI_COLLECTION = 'useraccesshub.jti';
 
-  public function __construct(Connection $connection, KeySet $keySet, KeyValueExpirableFactoryInterface $keyValue, TimeInterface $time, Origins $origins) {
+  public function __construct(Connection $connection, KeySet $keySet, KeyValueExpirableFactoryInterface $keyValue, ClockInterface $time, Origins $origins) {
     $this->connection = $connection;
     $this->keySet = $keySet;
     $this->keyValue = $keyValue;

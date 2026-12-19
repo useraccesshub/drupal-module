@@ -147,7 +147,7 @@ function useraccesshub_user_login(UserInterface $account) {
   }
   $request = \Drupal::request();
   if ($request->hasSession()) {
-    $request->getSession()->set(SignIn::SESSION_KEY, ['break_glass' => \Drupal::time()->getCurrentTime()]);
+    $request->getSession()->set(SignIn::SESSION_KEY, ['break_glass' => \Drupal::service('useraccesshub.clock')->getCurrentTime()]);
   }
   \Drupal::logger('useraccesshub')->warning('Break-glass login: @name, which logs in through User Access Hub, used a one-time login link. The session ends after an hour.', [
     '@name' => $account->getAccountName(),

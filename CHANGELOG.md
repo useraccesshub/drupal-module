@@ -1,5 +1,13 @@
 # Changelog
 
+## User Access Hub 8.x-2.0, unreleased
+
+- The 8.x-2.x line: the same as 3.0.0 for every Drupal 8 core, 8.0 to 8.9, on PHP 7.0 or later.
+- Bridges for what earlier cores lack: the time service (Drupal 8.3), the messenger (8.5), the module and theme extension lists (8.6), `UserInterface::USERNAME_MAX_LENGTH` (8.3), a controller's `getLogger()` (8.1) and the SameSite=None cookie attribute, which Symfony releases before late 3.4 can't set.
+- Sign-in redirects are `LocalRedirectResponse`s, which core sends as they are: Drupal 8.5's Symfony can't parse the state cookie's SameSite=None back from a plain redirect's headers.
+- `core: 8.x` with `core_version_requirement: ^8`, so Drupal 9 doesn't install it.
+- Tested with the PHPUnit suite on Drupal 8.8 and 8.9, and with User Access Hub's end-to-end journey on 8.0 to 8.7, all with Drush 8.
+
 ## User Access Hub 3.0.0, unreleased
 
 - The 3.0 line: the same as 3.1.0 for Drupal 8.8 to 9, on PHP 7.0.8 or later.

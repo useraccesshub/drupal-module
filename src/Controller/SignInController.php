@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Drupal\useraccesshub\Controller;
 
-use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Controller\ControllerBase;
+use Drupal\Core\Routing\LocalRedirectResponse;
 use Drupal\Core\Routing\TrustedRedirectResponse;
 use Drupal\Core\Url;
+use Drupal\useraccesshub\ClockInterface;
+use Drupal\useraccesshub\Messages;
 use Drupal\useraccesshub\Sessions;
 use Drupal\useraccesshub\SignIn;
 use Drupal\useraccesshub\SignInRefused;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -36,13 +39,29 @@ final class SignInController extends ControllerBase {
   private $sessions;
 
   /**
+   * Messages for the person.
+   *
+   * @var \Drupal\useraccesshub\Messages
+   */
+  protected $messages;
+
+  /**
    * The time.
    *
-   * @var \Drupal\Component\Datetime\TimeInterface
+   * @var \Drupal\useraccesshub\ClockInterface
    */
   private $time;
 
-  public function __construct(SignIn $signIn, Sessions $sessions, TimeInterface $time) {
+  /**
+   * The logger: controllers have no getLogger() on Drupal 8.0.
+   *
+   * @var \Psr\Log\LoggerInterface
+   */
+  private $logger;
+
+  public function __construct(SignIn $signIn, Sessions $sessions, ClockInterface $time, Messages $messages, LoggerInterface $logger) {
+    $this->messages = $messages;
+    $this->logger = $logger;
     $this->signIn = $signIn;
     $this->sessions = $sessions;
     $this->time = $time;
@@ -57,7 +76,9 @@ final class SignInController extends ControllerBase {
     return new static(
       $container->get('useraccesshub.sign_in'),
       $container->get('useraccesshub.sessions'),
-      $container->get('datetime.time')
+      $container->get('useraccesshub.clock'),
+      $container->get('useraccesshub.messages'),
+      $container->get('logger.channel.useraccesshub')
     );
   }
 
@@ -101,7 +122,7 @@ final class SignInController extends ControllerBase {
       'sso' => $this->time->getCurrentTime(),
       'sub' => $result['sub'],
     ]);
-    $this->getLogger('useraccesshub')->notice('Logged in @name (uid @uid) through User Access Hub.', [
+    $this->logger->notice('Logged in @name (uid @uid) through User Access Hub.', [
       '@name' => $result['account']->getAccountName(),
       '@uid' => $result['account']->id(),
     ]);
@@ -112,18 +133,24 @@ final class SignInController extends ControllerBase {
 
   /**
    * Back to the login page with the reason.
+   *
+   * A LocalRedirectResponse, as local() is: core rebuilds a plain redirect
+   * from its headers, and Drupal 8.5's Symfony can't parse the state
+   * cookie's SameSite=None back.
    */
   private function refused(SignInRefused $e): RedirectResponse {
-    $this->messenger()->addError($this->t("You weren't logged in. @reason", ['@reason' => $e->getMessage()]));
-    $this->getLogger('useraccesshub')->notice('Login through User Access Hub refused (@reason).', ['@reason' => $e->reason]);
-    return new RedirectResponse(Url::fromRoute('user.login')->toString());
+    $this->messages->error($this->t("You weren't logged in. @reason", ['@reason' => $e->getMessage()]));
+    $this->logger->notice('Login through User Access Hub refused (@reason).', ['@reason' => $e->reason]);
+    return new LocalRedirectResponse(Url::fromRoute('user.login')->toString());
   }
 
   /**
    * A redirect to a path on this site.
+   *
+   * Already a secured redirect, so core sends it as it is; see refused().
    */
   private function local(string $path, Request $request): RedirectResponse {
-    return new RedirectResponse($request->getSchemeAndHttpHost() . $request->getBasePath() . $path);
+    return new LocalRedirectResponse($request->getSchemeAndHttpHost() . $request->getBasePath() . $path);
   }
 
 }

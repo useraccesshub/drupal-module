@@ -4,11 +4,6 @@ declare(strict_types=1);
 
 namespace Drupal\useraccesshub;
 
-use Drupal\Core\Extension\ModuleExtensionList;
-use Drupal\Core\Extension\ModuleHandlerInterface;
-use Drupal\Core\Extension\ThemeExtensionList;
-use Drupal\Core\Extension\ThemeHandlerInterface;
-
 /**
  * The site's packages, for the hub's update reporting (sso-protocol.md §10).
  *
@@ -21,38 +16,17 @@ use Drupal\Core\Extension\ThemeHandlerInterface;
 final class Packages {
 
   /**
-   * The module handler.
+   * The installed modules and themes.
    *
-   * @var \Drupal\Core\Extension\ModuleHandlerInterface
+   * @var \Drupal\useraccesshub\Extensions
    */
-  private $moduleHandler;
+  private $extensions;
 
   /**
-   * The module list.
-   *
-   * @var \Drupal\Core\Extension\ModuleExtensionList
+   * Builds the service.
    */
-  private $moduleList;
-
-  /**
-   * The theme handler.
-   *
-   * @var \Drupal\Core\Extension\ThemeHandlerInterface
-   */
-  private $themeHandler;
-
-  /**
-   * The theme list.
-   *
-   * @var \Drupal\Core\Extension\ThemeExtensionList
-   */
-  private $themeList;
-
-  public function __construct(ModuleHandlerInterface $moduleHandler, ModuleExtensionList $moduleList, ThemeHandlerInterface $themeHandler, ThemeExtensionList $themeList) {
-    $this->moduleHandler = $moduleHandler;
-    $this->moduleList = $moduleList;
-    $this->themeHandler = $themeHandler;
-    $this->themeList = $themeList;
+  public function __construct(Extensions $extensions) {
+    $this->extensions = $extensions;
   }
 
   /**
@@ -62,21 +36,10 @@ final class Packages {
    *   Packages, core first, then by name.
    */
   public function report(): array {
-    $extensions = [];
-    $installed = [
-      'module' => [$this->moduleList, array_keys($this->moduleHandler->getModuleList())],
-      'theme' => [$this->themeList, array_keys($this->themeHandler->listInfo())],
+    $extensions = [
+      'module' => $this->extensions->installed('module'),
+      'theme' => $this->extensions->installed('theme'),
     ];
-    foreach ($installed as $type => list($list, $names)) {
-      $infos = $list->getAllInstalledInfo();
-      foreach ($names as $name) {
-        $name = (string) $name;
-        $extensions[$type][$name] = [
-          'info' => $infos[$name] ?? [],
-          'path' => $list->getPath($name),
-        ];
-      }
-    }
     return self::group($extensions, \Drupal::VERSION);
   }
 

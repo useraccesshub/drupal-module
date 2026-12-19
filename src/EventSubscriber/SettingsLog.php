@@ -42,6 +42,9 @@ final class SettingsLog implements EventSubscriberInterface {
 
   /**
    * {@inheritdoc}
+   *
+   * @return array<string, mixed>
+   *   The events, with their methods.
    */
   public static function getSubscribedEvents(): array {
     return [ConfigEvents::SAVE => 'onSave'];

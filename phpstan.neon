@@ -1,8 +1,8 @@
-# PHPStan for the 3.0 line: level 6, analysed as PHP 7.1, the lowest
+# PHPStan for the 8.x-2.x line: level 6, analysed as PHP 7.1, the lowest
 # PHPStan allows. The line supports PHP 7.0, which a lint with PHP 7.0
-# checks; the tests need 7.1, as Drupal 9's PHPUnit wants setUp(): void.
-# Run it from a Drupal 9 test site with phpstan/phpstan and
-# mglaman/phpstan-drupal (see local-sites/ in the operations repo).
+# checks. Run it from the Drupal 8.9 test site with phpstan/phpstan and
+# mglaman/phpstan-drupal (see local-sites/ in the operations repo): the
+# bridges for Drupal 8.0 to 8.7 call functions Drupal 9 removed.
 parameters:
   level: 6
   phpVersion: 70100

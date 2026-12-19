@@ -13,6 +13,7 @@ use Drupal\Core\Url;
 use Drupal\useraccesshub\Checks;
 use Drupal\useraccesshub\Connect\Connector;
 use Drupal\useraccesshub\Connection;
+use Drupal\useraccesshub\Messages;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
@@ -53,13 +54,21 @@ final class ConnectionForm extends FormBase {
   protected $state;
 
   /**
+   * Messages for the person.
+   *
+   * @var \Drupal\useraccesshub\Messages
+   */
+  protected $messages;
+
+  /**
    * The date formatter.
    *
    * @var \Drupal\Core\Datetime\DateFormatterInterface
    */
   protected $dateFormatter;
 
-  public function __construct(Connection $connection, Connector $connector, Checks $checks, StateInterface $state, DateFormatterInterface $dateFormatter) {
+  public function __construct(Connection $connection, Connector $connector, Checks $checks, StateInterface $state, DateFormatterInterface $dateFormatter, Messages $messages) {
+    $this->messages = $messages;
     $this->connection = $connection;
     $this->connector = $connector;
     $this->checks = $checks;
@@ -78,7 +87,8 @@ final class ConnectionForm extends FormBase {
       $container->get('useraccesshub.connector'),
       $container->get('useraccesshub.checks'),
       $container->get('state'),
-      $container->get('date.formatter')
+      $container->get('date.formatter'),
+      $container->get('useraccesshub.messages')
     );
   }
 
@@ -100,7 +110,7 @@ final class ConnectionForm extends FormBase {
     $form['#attached']['library'][] = 'useraccesshub/admin';
     $form['#attributes']['class'][] = 'useraccesshub-connection';
     if (!$this->connection->isProductionHub() && !$form_state->isRebuilding() && $this->getRequest()->isMethod('GET')) {
-      $this->messenger()->addWarning($this->t('This site uses a non-production hub, @url, set with UAH_HUB_URL in settings.php. Remove it before going live.', [
+      $this->messages->warning($this->t('This site uses a non-production hub, @url, set with UAH_HUB_URL in settings.php. Remove it before going live.', [
         '@url' => $this->connection->hubUrl(),
       ]));
     }
@@ -411,15 +421,15 @@ final class ConnectionForm extends FormBase {
     $worst = Checks::worst($this->checks->results());
     switch ($worst) {
       case 'ok':
-        $this->messenger()->addStatus($this->t('All checks passed.'));
+        $this->messages->status($this->t('All checks passed.'));
         break;
 
       case 'warning':
-        $this->messenger()->addWarning($this->t('The checks finished with warnings.'));
+        $this->messages->warning($this->t('The checks finished with warnings.'));
         break;
 
       default:
-        $this->messenger()->addError($this->t('Some checks failed.'));
+        $this->messages->error($this->t('Some checks failed.'));
         break;
     }
   }

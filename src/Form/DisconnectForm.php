@@ -10,6 +10,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
 use Drupal\useraccesshub\Connection;
 use Drupal\useraccesshub\Disconnect;
+use Drupal\useraccesshub\Messages;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
@@ -28,13 +29,21 @@ final class DisconnectForm extends ConfirmFormBase {
   protected $connection;
 
   /**
+   * Messages for the person.
+   *
+   * @var \Drupal\useraccesshub\Messages
+   */
+  protected $messages;
+
+  /**
    * The disconnect.
    *
    * @var \Drupal\useraccesshub\Disconnect
    */
   protected $disconnect;
 
-  public function __construct(Connection $connection, Disconnect $disconnect) {
+  public function __construct(Connection $connection, Disconnect $disconnect, Messages $messages) {
+    $this->messages = $messages;
     $this->connection = $connection;
     $this->disconnect = $disconnect;
   }
@@ -47,7 +56,8 @@ final class DisconnectForm extends ConfirmFormBase {
   public static function create(ContainerInterface $container) {
     return new static(
       $container->get('useraccesshub.connection'),
-      $container->get('useraccesshub.disconnect')
+      $container->get('useraccesshub.disconnect'),
+      $container->get('useraccesshub.messages')
     );
   }
 
@@ -130,7 +140,7 @@ final class DisconnectForm extends ConfirmFormBase {
   public function submitForm(array &$form, FormStateInterface $form_state) {
     $delete = $this->disconnect->disconnect((string) ($form_state->getValue('useraccesshub_accounts') ?? 'keep'));
     $this->disconnect->queueDelete($delete);
-    $this->messenger()->addStatus($this->t('Disconnected from User Access Hub.'));
+    $this->messages->status($this->t('Disconnected from User Access Hub.'));
     $form_state->setRedirectUrl($this->getCancelUrl());
   }
 

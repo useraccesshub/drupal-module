@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Drupal\useraccesshub;
 
-use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\KeyValueStore\KeyValueExpirableFactoryInterface;
 use Drupal\useraccesshub\Connect\Connector;
@@ -72,7 +71,7 @@ final class SignIn {
   /**
    * The time.
    *
-   * @var \Drupal\Component\Datetime\TimeInterface
+   * @var \Drupal\useraccesshub\ClockInterface
    */
   private $time;
 
@@ -113,7 +112,7 @@ final class SignIn {
    */
   const MAX_CHANGES = 200;
 
-  public function __construct(Connection $connection, Connector $connector, TokenVerifier $verifier, Accounts $accounts, KeyValueExpirableFactoryInterface $keyValue, ConfigFactoryInterface $configFactory, TimeInterface $time, LoggerInterface $logger) {
+  public function __construct(Connection $connection, Connector $connector, TokenVerifier $verifier, Accounts $accounts, KeyValueExpirableFactoryInterface $keyValue, ConfigFactoryInterface $configFactory, ClockInterface $time, LoggerInterface $logger) {
     $this->connection = $connection;
     $this->connector = $connector;
     $this->verifier = $verifier;
@@ -151,8 +150,7 @@ final class SignIn {
       'nonce' => $nonce,
       'return_to' => $returnTo,
     ];
-    // The constructor, not Cookie::create() (Symfony 4.2, Drupal 9).
-    $cookie = new Cookie(self::COOKIE, $state, $this->time->getCurrentTime() + self::LIFETIME, self::SSO_PATH, NULL, TRUE, TRUE, FALSE, Cookie::SAMESITE_NONE);
+    $cookie = StateCookie::make(self::COOKIE, $state, $this->time->getCurrentTime() + self::LIFETIME, self::SSO_PATH);
     return [
       'url' => $this->connection->wwwUrl() . '/sso?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986),
       'cookie' => $cookie,
@@ -212,7 +210,7 @@ final class SignIn {
    * The cookie that removes the state cookie.
    */
   public function clearCookie(): Cookie {
-    return new Cookie(self::COOKIE, '', 1, self::SSO_PATH, NULL, TRUE, TRUE, FALSE, Cookie::SAMESITE_NONE);
+    return StateCookie::make(self::COOKIE, '', 1, self::SSO_PATH);
   }
 
   /**

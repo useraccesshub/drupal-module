@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace Drupal\useraccesshub\Connect;
 
-use Drupal\Component\Datetime\TimeInterface;
+use Drupal\useraccesshub\ClockInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
-use Drupal\Core\Extension\ModuleExtensionList;
 use Drupal\Core\KeyValueStore\KeyValueExpirableFactoryInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\State\StateInterface;
 use Drupal\Core\Url;
 use Drupal\useraccesshub\Connection;
+use Drupal\useraccesshub\Extensions;
 use Drupal\useraccesshub\Jwt\Base64Url;
 use Drupal\useraccesshub\ManagedRoles;
 use Drupal\useraccesshub\Origins;
@@ -72,14 +72,14 @@ final class Connector {
   /**
    * The module list.
    *
-   * @var \Drupal\Core\Extension\ModuleExtensionList
+   * @var \Drupal\useraccesshub\Extensions
    */
-  private $moduleList;
+  private $extensions;
 
   /**
    * The time.
    *
-   * @var \Drupal\Component\Datetime\TimeInterface
+   * @var \Drupal\useraccesshub\ClockInterface
    */
   private $time;
 
@@ -124,13 +124,13 @@ final class Connector {
    */
   const STATE_CONNECTED = 'useraccesshub.connected';
 
-  public function __construct(Connection $connection, ConfigFactoryInterface $configFactory, KeyValueExpirableFactoryInterface $keyValue, StateInterface $state, ClientInterface $httpClient, ModuleExtensionList $moduleList, TimeInterface $time, LoggerInterface $logger, Origins $origins, ManagedRoles $managedRoles) {
+  public function __construct(Connection $connection, ConfigFactoryInterface $configFactory, KeyValueExpirableFactoryInterface $keyValue, StateInterface $state, ClientInterface $httpClient, Extensions $extensions, ClockInterface $time, LoggerInterface $logger, Origins $origins, ManagedRoles $managedRoles) {
     $this->connection = $connection;
     $this->configFactory = $configFactory;
     $this->keyValue = $keyValue;
     $this->state = $state;
     $this->httpClient = $httpClient;
-    $this->moduleList = $moduleList;
+    $this->extensions = $extensions;
     $this->time = $time;
     $this->logger = $logger;
     $this->origins = $origins;
@@ -298,8 +298,8 @@ final class Connector {
    * This module's version, as the hub records it.
    */
   public function moduleVersion(): string {
-    $version = $this->moduleList->getExtensionInfo('useraccesshub')['version'] ?? NULL;
-    return is_string($version) && preg_match('/^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$/', $version) ? $version : '3.3.x-dev';
+    $version = $this->extensions->moduleInfo('useraccesshub')['version'] ?? NULL;
+    return is_string($version) && preg_match('/^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$/', $version) ? $version : '8.x-2.x-dev';
   }
 
   /**

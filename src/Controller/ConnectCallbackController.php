@@ -9,6 +9,7 @@ use Drupal\Core\Url;
 use Drupal\useraccesshub\Checks;
 use Drupal\useraccesshub\Connect\ConnectFailed;
 use Drupal\useraccesshub\Connect\Connector;
+use Drupal\useraccesshub\Messages;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -26,13 +27,21 @@ final class ConnectCallbackController extends ControllerBase {
   private $connector;
 
   /**
+   * Messages for the person.
+   *
+   * @var \Drupal\useraccesshub\Messages
+   */
+  protected $messages;
+
+  /**
    * The checks.
    *
    * @var \Drupal\useraccesshub\Checks
    */
   private $checks;
 
-  public function __construct(Connector $connector, Checks $checks) {
+  public function __construct(Connector $connector, Checks $checks, Messages $messages) {
+    $this->messages = $messages;
     $this->connector = $connector;
     $this->checks = $checks;
   }
@@ -43,7 +52,7 @@ final class ConnectCallbackController extends ControllerBase {
    * @return static
    */
   public static function create(ContainerInterface $container) {
-    return new static($container->get('useraccesshub.connector'), $container->get('useraccesshub.checks'));
+    return new static($container->get('useraccesshub.connector'), $container->get('useraccesshub.checks'), $container->get('useraccesshub.messages'));
   }
 
   /**
@@ -54,12 +63,12 @@ final class ConnectCallbackController extends ControllerBase {
       $result = $this->connector->finish($this->currentUser(), $request);
       // Fetch the keys and check the clock straight away.
       $this->checks->run();
-      $this->messenger()->addStatus($result['environment']
+      $this->messages->status($result['environment']
         ? $this->t('This environment is connected. People assigned to the site can log in here. <a href=":hub">Open this site in User Access Hub →</a>', [':hub' => $result['hub_url']])
         : $this->t('Connected. Nobody can log in through the hub until they\'re given access. <a href=":hub">Give people access in User Access Hub →</a>', [':hub' => $result['hub_url']]));
     }
     catch (ConnectFailed $e) {
-      $this->messenger()->addError($e->getMessage());
+      $this->messages->error($e->getMessage());
     }
     return new RedirectResponse(Url::fromRoute('useraccesshub.settings')->toString());
   }

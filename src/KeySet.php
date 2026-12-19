@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Drupal\useraccesshub;
 
-use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Cache\CacheBackendInterface;
 use Drupal\Core\State\StateInterface;
 use GuzzleHttp\ClientInterface;
@@ -55,7 +54,7 @@ final class KeySet {
   /**
    * The time.
    *
-   * @var \Drupal\Component\Datetime\TimeInterface
+   * @var \Drupal\useraccesshub\ClockInterface
    */
   private $time;
 
@@ -91,7 +90,7 @@ final class KeySet {
    */
   const STATE_RETRY = 'useraccesshub.keyset_retry';
 
-  public function __construct(Connection $connection, ClientInterface $httpClient, CacheBackendInterface $cache, StateInterface $state, TimeInterface $time, LoggerInterface $logger) {
+  public function __construct(Connection $connection, ClientInterface $httpClient, CacheBackendInterface $cache, StateInterface $state, ClockInterface $time, LoggerInterface $logger) {
     $this->connection = $connection;
     $this->httpClient = $httpClient;
     $this->cache = $cache;

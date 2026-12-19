@@ -1,4 +1,15 @@
 services:
+  # Core APIs newer than Drupal 8.0, with fallbacks: time (8.3), the
+  # messenger (8.5) and the extension lists (8.6).
+  useraccesshub.clock:
+    class: Drupal\useraccesshub\SystemClock
+    arguments: ['@?datetime.time']
+  useraccesshub.messages:
+    class: Drupal\useraccesshub\Messages
+    arguments: ['@?messenger']
+  useraccesshub.extensions:
+    class: Drupal\useraccesshub\Extensions
+    arguments: ['@module_handler', '@theme_handler', '@?extension.list.module', '@?extension.list.theme']
   useraccesshub.connection:
     class: Drupal\useraccesshub\Connection
     factory: ['Drupal\useraccesshub\Connection', 'fromConstants']
@@ -7,7 +18,7 @@ services:
     alias: useraccesshub.connection
   useraccesshub.key_set:
     class: Drupal\useraccesshub\KeySet
-    arguments: ['@useraccesshub.connection', '@http_client', '@cache.default', '@state', '@datetime.time', '@logger.channel.useraccesshub']
+    arguments: ['@useraccesshub.connection', '@http_client', '@cache.default', '@state', '@useraccesshub.clock', '@logger.channel.useraccesshub']
   Drupal\useraccesshub\KeySet:
     alias: useraccesshub.key_set
   logger.channel.useraccesshub:
@@ -15,12 +26,12 @@ services:
     arguments: ['useraccesshub']
   useraccesshub.token_verifier:
     class: Drupal\useraccesshub\Jwt\TokenVerifier
-    arguments: ['@useraccesshub.connection', '@useraccesshub.key_set', '@keyvalue.expirable', '@datetime.time', '@useraccesshub.origins']
+    arguments: ['@useraccesshub.connection', '@useraccesshub.key_set', '@keyvalue.expirable', '@useraccesshub.clock', '@useraccesshub.origins']
   Drupal\useraccesshub\Jwt\TokenVerifier:
     alias: useraccesshub.token_verifier
   useraccesshub.connector:
     class: Drupal\useraccesshub\Connect\Connector
-    arguments: ['@useraccesshub.connection', '@config.factory', '@keyvalue.expirable', '@state', '@http_client', '@extension.list.module', '@datetime.time', '@logger.channel.useraccesshub', '@useraccesshub.origins', '@useraccesshub.managed_roles']
+    arguments: ['@useraccesshub.connection', '@config.factory', '@keyvalue.expirable', '@state', '@http_client', '@useraccesshub.extensions', '@useraccesshub.clock', '@logger.channel.useraccesshub', '@useraccesshub.origins', '@useraccesshub.managed_roles']
   Drupal\useraccesshub\Connect\Connector:
     alias: useraccesshub.connector
   useraccesshub.origins:
@@ -30,17 +41,17 @@ services:
     alias: useraccesshub.origins
   useraccesshub.checks:
     class: Drupal\useraccesshub\Checks
-    arguments: ['@useraccesshub.connection', '@useraccesshub.key_set', '@useraccesshub.origins', '@state', '@datetime.time', '@date.formatter', '@string_translation']
+    arguments: ['@useraccesshub.connection', '@useraccesshub.key_set', '@useraccesshub.origins', '@state', '@useraccesshub.clock', '@date.formatter', '@string_translation']
   Drupal\useraccesshub\Checks:
     alias: useraccesshub.checks
   useraccesshub.managed_roles:
     class: Drupal\useraccesshub\ManagedRoles
-    arguments: ['@config.factory', '@entity_type.manager', '@state', '@datetime.time']
+    arguments: ['@config.factory', '@entity_type.manager', '@state', '@useraccesshub.clock']
   Drupal\useraccesshub\ManagedRoles:
     alias: useraccesshub.managed_roles
   useraccesshub.accounts:
     class: Drupal\useraccesshub\Accounts
-    arguments: ['@database', '@entity_type.manager', '@useraccesshub.managed_roles', '@useraccesshub.sessions', '@datetime.time', '@logger.channel.useraccesshub']
+    arguments: ['@database', '@entity_type.manager', '@useraccesshub.managed_roles', '@useraccesshub.sessions', '@useraccesshub.clock', '@logger.channel.useraccesshub']
   Drupal\useraccesshub\Accounts:
     alias: useraccesshub.accounts
   useraccesshub.sessions:
@@ -48,17 +59,17 @@ services:
     arguments: ['@session_manager']
   useraccesshub.sign_in:
     class: Drupal\useraccesshub\SignIn
-    arguments: ['@useraccesshub.connection', '@useraccesshub.connector', '@useraccesshub.token_verifier', '@useraccesshub.accounts', '@keyvalue.expirable', '@config.factory', '@datetime.time', '@logger.channel.useraccesshub']
+    arguments: ['@useraccesshub.connection', '@useraccesshub.connector', '@useraccesshub.token_verifier', '@useraccesshub.accounts', '@keyvalue.expirable', '@config.factory', '@useraccesshub.clock', '@logger.channel.useraccesshub']
   Drupal\useraccesshub\SignIn:
     alias: useraccesshub.sign_in
   useraccesshub.session_guard:
     class: Drupal\useraccesshub\EventSubscriber\SessionGuard
-    arguments: ['@current_user', '@useraccesshub.accounts', '@config.factory', '@useraccesshub.sessions', '@datetime.time', '@logger.channel.useraccesshub']
+    arguments: ['@current_user', '@useraccesshub.accounts', '@config.factory', '@useraccesshub.sessions', '@useraccesshub.clock', '@logger.channel.useraccesshub']
     tags:
       - { name: event_subscriber }
   useraccesshub.packages:
     class: Drupal\useraccesshub\Packages
-    arguments: ['@module_handler', '@extension.list.module', '@theme_handler', '@extension.list.theme']
+    arguments: ['@useraccesshub.extensions']
   useraccesshub.user_forms:
     class: Drupal\useraccesshub\UserForms
     arguments: ['@useraccesshub.connection', '@useraccesshub.origins', '@useraccesshub.accounts', '@useraccesshub.managed_roles', '@request_stack', '@current_route_match', '@redirect.destination', '@date.formatter', '@string_translation']

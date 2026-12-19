@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Drupal\useraccesshub;
 
 use Drupal\Component\Utility\Crypt;
-use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Database\Connection as Database;
 use Drupal\Core\Database\IntegrityConstraintViolationException;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
@@ -23,6 +22,14 @@ use Psr\Log\LoggerInterface;
  * if newer than the last one applied.
  */
 final class Accounts {
+
+  /**
+   * Core's longest username.
+   *
+   * UserInterface::USERNAME_MAX_LENGTH from Drupal 8.3, the global
+   * USERNAME_MAX_LENGTH before it.
+   */
+  const USERNAME_MAX_LENGTH = 60;
 
   /**
    * The database.
@@ -55,7 +62,7 @@ final class Accounts {
   /**
    * The time.
    *
-   * @var \Drupal\Component\Datetime\TimeInterface
+   * @var \Drupal\useraccesshub\ClockInterface
    */
   private $time;
 
@@ -71,7 +78,7 @@ final class Accounts {
    */
   const TABLE = 'useraccesshub_account';
 
-  public function __construct(Database $database, EntityTypeManagerInterface $entityTypeManager, ManagedRoles $managedRoles, Sessions $sessions, TimeInterface $time, LoggerInterface $logger) {
+  public function __construct(Database $database, EntityTypeManagerInterface $entityTypeManager, ManagedRoles $managedRoles, Sessions $sessions, ClockInterface $time, LoggerInterface $logger) {
     $this->database = $database;
     $this->entityTypeManager = $entityTypeManager;
     $this->managedRoles = $managedRoles;
@@ -428,7 +435,7 @@ final class Accounts {
     // The characters Drupal allows in usernames; anything else is a space.
     $name = trim((string) preg_replace('/[^\x{C0}-\x{F7} a-z0-9@+_.\'-]/iu', ' ', $name));
     $name = (string) preg_replace('/ {2,}/', ' ', $name);
-    return mb_substr($name, 0, UserInterface::USERNAME_MAX_LENGTH - 4);
+    return mb_substr($name, 0, self::USERNAME_MAX_LENGTH - 4);
   }
 
   /**
