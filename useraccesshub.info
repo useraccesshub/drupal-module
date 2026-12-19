@@ -1,6 +1,7 @@
 name = User Access Hub
-description = Module to allow user authentication through the User Access Hub.
+description = Log in to this site through User Access Hub, which manages people and their roles across many sites.
 package = User Access Hub
 core = 7.x
-
-configure = admin/config/useraccesshub
+php = 7.0
+configure = admin/config/people/useraccesshub
+files[] = tests/useraccesshub_foundation.test

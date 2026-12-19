@@ -2,286 +2,107 @@
 
 /**
  * @file
- * Hook and helper functions for the User Access Hub module.
+ * User Access Hub: log in through the hub, which manages people and roles.
+ *
+ * The module's classes are in src/, in the Drupal\useraccesshub namespace,
+ * loaded by the autoloader below. useraccesshub_service() builds them.
  */
+
+use Drupal\useraccesshub\Connection;
+use Drupal\useraccesshub\Jwt\TokenVerifier;
+use Drupal\useraccesshub\KeySet;
+use Drupal\useraccesshub\Origins;
+use Drupal\useraccesshub\Settings;
+use Drupal\useraccesshub\SystemClock;
+
+spl_autoload_register('_useraccesshub_autoload');
+
+/**
+ * Loads the module's classes from src/, and its tests' from tests/src (PSR-4).
+ *
+ * @param string $class
+ *   The class.
+ */
+function _useraccesshub_autoload($class) {
+  $roots = [
+    'Drupal\\useraccesshub\\' => '/src/',
+    'Drupal\\Tests\\useraccesshub\\' => '/tests/src/',
+  ];
+  foreach ($roots as $prefix => $dir) {
+    if (strncmp($class, $prefix, strlen($prefix)) === 0) {
+      $file = __DIR__ . $dir . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
+      if (is_file($file)) {
+        require_once $file;
+      }
+      return;
+    }
+  }
+}
+
+/**
+ * One of the module's services, built once a request.
+ *
+ * Tests replace one by setting it in drupal_static('useraccesshub_service').
+ *
+ * @param string $name
+ *   The service: settings, clock, connection, origins, key_set or
+ *   token_verifier.
+ *
+ * @return object
+ *   The service.
+ */
+function useraccesshub_service($name) {
+  $services = &drupal_static(__FUNCTION__, []);
+  if (!isset($services[$name])) {
+    switch ($name) {
+      case 'settings':
+        $services[$name] = new Settings();
+        break;
+
+      case 'clock':
+        $services[$name] = new SystemClock();
+        break;
+
+      case 'connection':
+        $services[$name] = Connection::fromConstants(useraccesshub_service('settings'));
+        break;
+
+      case 'origins':
+        $services[$name] = new Origins(useraccesshub_service('settings'));
+        break;
+
+      case 'key_set':
+        $services[$name] = new KeySet(useraccesshub_service('connection'), useraccesshub_service('settings'), useraccesshub_service('clock'));
+        break;
+
+      case 'token_verifier':
+        $services[$name] = new TokenVerifier(useraccesshub_service('connection'), useraccesshub_service('key_set'), useraccesshub_service('clock'), useraccesshub_service('origins'));
+        break;
+
+      default:
+        throw new InvalidArgumentException("No User Access Hub service $name.");
+    }
+  }
+  return $services[$name];
+}
 
 /**
  * Implements hook_permission().
  */
 function useraccesshub_permission() {
-  return array(
-    'administer user access hub' => array(
-      'title' => t('Administer User Access Hub Configuration'),
-      'description' => t('Perform administration tasks for the User Access Hub module.'),
+  return [
+    'administer user access hub' => [
+      'title' => t('Administer User Access Hub'),
+      'description' => t('Connect the site, choose the roles the hub manages and see the checks.'),
       'restrict access' => TRUE,
-    ),
-  );
+    ],
+  ];
 }
 
 /**
- * Implements hook_menu().
+ * Implements hook_cron().
  */
-function useraccesshub_menu() {
-
-  // API Endpoints.
-  $items['spoke/api/handshake'] = array(
-    'title' => 'User Access Hub Handshake Endpoint',
-    'page callback' => 'useraccesshub_endpoint_handshake',
-    // Access is handled by API key.
-    'access callback' => TRUE,
-    'delivery callback' => 'useraccesshub_deliver_json_page',
-    'file' => 'useraccesshub.endpoint.inc',
-    'type' => MENU_CALLBACK,
-  );
-  $items['spoke/api/packages'] = array(
-    'title' => 'User Access Hub Packages Endpoint',
-    'page callback' => 'useraccesshub_endpoint_packages',
-    // Access is handled by private key.
-    'access callback' => TRUE,
-    'delivery callback' => 'useraccesshub_deliver_json_page',
-    'file' => 'useraccesshub.endpoint.inc',
-    'type' => MENU_CALLBACK,
-  );
-  $items['spoke/api/roles'] = array(
-    'title' => 'User Access Hub Roles Endpoint',
-    'page callback' => 'useraccesshub_endpoint_roles',
-    // Access is handled by private key.
-    'access callback' => TRUE,
-    'delivery callback' => 'useraccesshub_deliver_json_page',
-    'file' => 'useraccesshub.endpoint.inc',
-    'type' => MENU_CALLBACK,
-  );
-  $items['spoke/api/sso'] = array(
-    'title' => 'User Access Hub SSO Endpoint',
-    'page callback' => 'useraccesshub_endpoint_sso',
-    'delivery callback' => 'useraccesshub_deliver_json_page',
-    // Access is handled by private key.
-    'access callback' => TRUE,
-    'file' => 'useraccesshub.endpoint.inc',
-    'type' => MENU_CALLBACK,
-  );
-
-  // Configuration Pages.
-  $items['admin/config/useraccesshub'] = array(
-    'title' => 'User Access Hub',
-    'description' => 'Manage configuration for the User Access Hub module.',
-    'position' => 'right',
-    'weight' => -15,
-    'page callback' => 'system_admin_menu_block_page',
-    'access arguments' => array('administer user access hub'),
-    'file' => 'system.admin.inc',
-    'file path' => drupal_get_path('module', 'system'),
-  );
-  $items['admin/config/useraccesshub/settings'] = array(
-    'title' => 'Settings',
-    'description' => 'Manage settings for the User Access Hub module.',
-    'page callback' => 'drupal_get_form',
-    'page arguments' => array('useraccesshub_settings_form'),
-    'access arguments' => array('administer user access hub'),
-    'file' => 'useraccesshub.admin.inc',
-    'type' => MENU_NORMAL_ITEM | MENU_LOCAL_TASK,
-  );
-  $items['admin/config/useraccesshub/auth'] = array(
-    'title' => 'Authentication',
-    'description' => 'Review authentication settings for the User Access Hub module.',
-    'page callback' => 'drupal_get_form',
-    'page arguments' => array('useraccesshub_authentication_form'),
-    'access arguments' => array('administer user access hub'),
-    'file' => 'useraccesshub.admin.inc',
-    'type' => MENU_NORMAL_ITEM | MENU_LOCAL_TASK,
-  );
-  $items['admin/config/useraccesshub/auth/key'] = array(
-    'title' => 'Generate new API key',
-    'description' => 'Generate a new API key.',
-    'page callback' => 'useraccesshub_generate_key_action',
-    'access arguments' => array('administer user access hub'),
-    'file' => 'useraccesshub.admin.inc',
-    'type' => MENU_LOCAL_ACTION,
-  );
-  $items['admin/config/useraccesshub/roles'] = array(
-    'title' => 'Roles',
-    'description' => 'Manage roles for the User Access Hub module.',
-    'page callback' => 'drupal_get_form',
-    'page arguments' => array('useraccesshub_roles_form'),
-    'access arguments' => array('administer user access hub'),
-    'file' => 'useraccesshub.admin.inc',
-    'type' => MENU_NORMAL_ITEM | MENU_LOCAL_TASK,
-  );
-
-  return $items;
-}
-
-/**
- * Implements hook_help().
- */
-function useraccesshub_help($path, $arg) {
-  switch ($path) {
-    case 'admin/help#useraccesshub':
-
-      $filepath = dirname(__FILE__) . '/README.md';
-      if (file_exists($filepath)) {
-        $readme = file_get_contents($filepath);
-      }
-      else {
-        $filepath = dirname(__FILE__) . '/README.txt';
-        if (file_exists($filepath)) {
-          $readme = file_get_contents($filepath);
-        }
-      }
-      if (!isset($readme)) {
-        return NULL;
-      }
-      if (module_exists('markdown')) {
-        $filters = module_invoke('markdown', 'filter_info');
-        $info = $filters['filter_markdown'];
-        if (function_exists($info['process callback'])) {
-          $output = $info['process callback']($readme, NULL);
-        }
-        else {
-          $output = '<pre>' . $readme . '</pre>';
-        }
-      }
-      else {
-        $output = '<pre>' . $readme . '</pre>';
-      }
-
-      return $output;
-  }
-}
-
-/**
- * Implements hook_form_alter().
- */
-function useraccesshub_form_alter(array &$form, $form_state, $form_id) {
-  if ($form_id == 'user_login' || $form_id == 'user_pass' || $form_id == 'user_profile_form') {
-    if (variable_get('useraccesshub_enabled')) {
-      switch ($form_id) {
-
-        // User Login Form.
-        case 'user_login':
-          $form['useraccesshub_wrapper'] = array(
-            '#type' => 'fieldset',
-            '#title' => t('User Access Hub'),
-            '#weight' => 100,
-          );
-          $form['useraccesshub_wrapper']['sso'] = array(
-            '#markup' => l(t('Login with User Access Hub'), 'https://www.useraccesshub.com/user/login'),
-          );
-          $form['#validate'][] = '_useraccesshub_validate_login';
-          break;
-
-        // Password Retrieval Form.
-        case 'user_pass':
-          $form['useraccesshub_wrapper'] = array(
-            '#type' => 'fieldset',
-            '#title' => t('User Access Hub'),
-            '#weight' => 100,
-          );
-          $form['useraccesshub_wrapper']['sso'] = array(
-            '#markup' => l(t('Reset password with User Access Hub'), 'https://www.useraccesshub.com/user/password'),
-          );
-          $form['#validate'][] = '_useraccesshub_validate_password';
-          break;
-
-        // User Edit Form.
-        case 'user_profile_form':
-          global $user;
-          $managed_roles = array_intersect(variable_get('useraccesshub_roles'), array_keys($user->roles));
-          if (count($managed_roles)) {
-            $form['account']['mail']['#disabled'] = TRUE;
-
-            // Add a note to the description so people know why the email
-            // address is disabled.
-            $description = $form['account']['mail']['#description'];
-            $description .= t('<br/>This field is disabled because this account is managed by User Access Hub.');
-            $form['account']['mail']['#description'] = $description;
-          }
-          break;
-      }
-    }
-  }
-}
-
-/**
- * Delivery callback for JSON endpoints.
- *
- * @param string $page_callback_result
- *   The json encoded string to deliver.
- */
-function useraccesshub_deliver_json_page($page_callback_result) {
-  drupal_add_http_header('Content-Type', 'application/json');
-
-  if (isset($_SERVER['HTTP_ACCEPT_ENCODING']) && strpos($_SERVER['HTTP_ACCEPT_ENCODING'], 'gzip') !== FALSE) {
-    $page_callback_result = gzencode($page_callback_result, 9, FORCE_GZIP);
-    drupal_add_http_header('Content-Encoding', 'gzip');
-  }
-
-  print $page_callback_result;
-}
-
-/**
- * Generate API Key.
- *
- * @param int $length
- *   The required length of the key.
- * @param string $chars
- *   Characters to build the key with.
- *
- * @return string
- *   The generated key.
- */
-function _useraccesshub_generate_key($length = 255, $chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz') {
-  $key = '';
-
-  $seed = str_split($chars);
-  $max = count($seed) - 1;
-
-  for ($i = 0; $i < $length; $i++) {
-    $key .= $seed[random_int(0, $max)];
-  }
-
-  return $key;
-}
-
-/**
- * Validate Login.
- *
- * @param array $form
- *   The form to validate.
- * @param array $form_state
- *   The form state.
- */
-function _useraccesshub_validate_login(array &$form, $form_state) {
-
-  // Prevent login if the user has a role that is managed by User Access Hub,
-  // unless local accounts are allowed.
-  if (variable_get('useraccesshub_enabled') && !variable_get('useraccesshub_allow_local')) {
-    $user = user_load_by_name($form_state['values']['name']);
-    if ($user && array_intersect(variable_get('useraccesshub_roles'), array_keys($user->roles))) {
-      form_set_error('name', t('This user must login using User Access Hub.'));
-    }
-  }
-}
-
-/**
- * Validate password retrieval.
- *
- * @param array $form
- *   The form to validate.
- * @param array $form_state
- *   The form state.
- */
-function _useraccesshub_validate_password(array &$form, $form_state) {
-
-  // Prevent password retrieval if the user has a role that is managed by
-  // User Access Hub, unless local accounts are allowed.
-  if (variable_get('useraccesshub_enabled') && !variable_get('useraccesshub_allow_local')) {
-    $user = user_load_by_name($form_state['values']['name']);
-    if (!$user) {
-      $user = user_load_by_mail($form_state['values']['name']);
-    }
-    if ($user && array_intersect(variable_get('useraccesshub_roles'), array_keys($user->roles))) {
-      form_set_error('name', t('Password retrieval for this user must be done using User Access Hub.'));
-    }
-  }
+function useraccesshub_cron() {
+  // Tokens past their expiry can't be replayed, so their jtis can go.
+  useraccesshub_service('token_verifier')->purge();
 }

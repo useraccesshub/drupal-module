@@ -1,0 +1,541 @@
+<?php
+
+/**
+ * @file
+ * The connection, the hub's key set and token verification.
+ */
+
+use Drupal\Tests\useraccesshub\FakeClock;
+use Drupal\Tests\useraccesshub\FakeHttp;
+use Drupal\Tests\useraccesshub\FakeHub;
+use Drupal\useraccesshub\Connection;
+use Drupal\useraccesshub\Jwt\Base64Url;
+use Drupal\useraccesshub\Jwt\InvalidToken;
+use Drupal\useraccesshub\Jwt\TokenVerifier;
+use Drupal\useraccesshub\KeySet;
+use Drupal\useraccesshub\Origins;
+use Drupal\useraccesshub\Settings;
+
+/**
+ * Where the hub is, and whether the site is connected.
+ */
+class UserAccessHubConnectionTestCase extends DrupalWebTestCase {
+
+  /**
+   * {@inheritdoc}
+   */
+  public static function getInfo() {
+    return [
+      'name' => 'Connection',
+      'description' => 'The hub addresses, defaults and overrides.',
+      'group' => 'User Access Hub',
+    ];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setUp() {
+    parent::setUp('useraccesshub');
+  }
+
+  /**
+   * Defaults, recorded values and a non-production hub.
+   */
+  public function testConnection() {
+    $connection = new Connection(new Settings());
+    $this->assertFalse($connection->isConnected(), 'A fresh install is not connected.');
+    $this->assertTrue($connection->isProductionHub());
+    $this->assertIdentical('https://api.useraccesshub.com', $connection->issuer());
+    $this->assertIdentical('https://keys.useraccesshub.com/v1/keys.json', $connection->keysUrl());
+    $this->assertIdentical('https://www.useraccesshub.com', $connection->wwwUrl());
+
+    $site = 'uahs_' . str_repeat('A', 26);
+    variable_set('useraccesshub_site_id', $site);
+    variable_set('useraccesshub_issuer', 'https://api.useraccesshub.com/');
+    variable_set('useraccesshub_keys_url', 'https://keys.example.com/keys.json');
+    $this->assertIdentical($site, $connection->siteId());
+    $this->assertIdentical('https://api.useraccesshub.com', $connection->issuer(), 'The trailing slash is dropped.');
+    $this->assertIdentical('https://keys.example.com/keys.json', $connection->keysUrl());
+    foreach (['uaha_' . str_repeat('A', 26), 'uahs_short', '42'] as $bad) {
+      variable_set('useraccesshub_site_id', $bad);
+      $this->assertNull($connection->siteId(), "$bad isn't a site ID.");
+    }
+
+    variable_del('useraccesshub_issuer');
+    variable_del('useraccesshub_keys_url');
+    $local = new Connection(new Settings(), ['hub' => 'https://api.useraccesshub.com.ddev.site']);
+    $this->assertFalse($local->isProductionHub());
+    $this->assertIdentical('https://api.useraccesshub.com.ddev.site', $local->issuer());
+    $this->assertIdentical('https://api.useraccesshub.com.ddev.site/v1/hub/keys', $local->keysUrl());
+    $this->assertIdentical('https://useraccesshub.com.ddev.site', $local->wwwUrl());
+    $explicit = new Connection(new Settings(), [
+      'hub' => 'https://hub.test',
+      'keys' => 'https://hub.test/keys.json',
+      'www' => 'https://www.hub.test',
+    ]);
+    $this->assertIdentical('https://hub.test/keys.json', $explicit->keysUrl());
+    $this->assertIdentical('https://www.hub.test', $explicit->wwwUrl());
+  }
+
+  /**
+   * The update from 1.x drops version 1's settings and keeps the rest.
+   */
+  public function testUpdateFromVersion1() {
+    module_load_install('useraccesshub');
+    db_drop_table('useraccesshub_jti');
+    foreach (['api_key' => 'secret', 'enabled' => TRUE, 'public_key' => 'PEM', 'site_id' => '42', 'default_role' => 3] as $name => $value) {
+      variable_set('useraccesshub_' . $name, $value);
+    }
+    variable_set('useraccesshub_roles', [3, 4]);
+    variable_set('useraccesshub_redirect', 'node/1');
+    useraccesshub_update_7200();
+    $this->assertNull(variable_get('useraccesshub_api_key'), 'The API key is gone.');
+    $this->assertNull(variable_get('useraccesshub_public_key'));
+    $this->assertNull(variable_get('useraccesshub_site_id'), "Version 1's site ID is gone.");
+    $this->assertIdentical(['3', '4'], variable_get('useraccesshub_roles'), 'The managed roles are kept.');
+    $this->assertIdentical('/node/1', variable_get('useraccesshub_redirect'), 'The after-login path is kept, as a path.');
+    $this->assertTrue(db_table_exists('useraccesshub_jti'), 'Missing tables are created.');
+  }
+
+  /**
+   * Uninstalling removes the module's variables and tables.
+   */
+  public function testUninstall() {
+    variable_set('useraccesshub_site_id', 'uahs_' . str_repeat('A', 26));
+    module_disable(['useraccesshub']);
+    drupal_uninstall_modules(['useraccesshub']);
+    $this->assertFalse(db_query("SELECT 1 FROM {variable} WHERE name LIKE 'useraccesshub\_%'")->fetchField(), 'No variables are left.');
+    $this->assertFalse(db_table_exists('useraccesshub_jti'));
+    $this->assertFalse(db_table_exists('useraccesshub_account'));
+  }
+
+}
+
+/**
+ * Fetching and caching the hub's public keys.
+ */
+class UserAccessHubKeySetTestCase extends DrupalWebTestCase {
+
+  /**
+   * The time the key set sees.
+   *
+   * @var \Drupal\Tests\useraccesshub\FakeClock
+   */
+  protected $clock;
+
+  /**
+   * {@inheritdoc}
+   */
+  public static function getInfo() {
+    return [
+      'name' => 'Key set',
+      'description' => "Fetching, caching and refetching the hub's keys.",
+      'group' => 'User Access Hub',
+    ];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setUp() {
+    parent::setUp('useraccesshub', 'useraccesshub_test');
+    FakeHttp::enable();
+    $this->clock = new FakeClock();
+  }
+
+  /**
+   * Cached for 5 minutes, then refetched with If-None-Match; a 304 keeps them.
+   */
+  public function testCaching() {
+    $keys = $this->keySet([
+      $this->keys(['k1']),
+      FakeHttp::json(304, NULL, ['date' => gmdate('D, d M Y H:i:s', $this->clock->now + 400) . ' GMT']),
+    ]);
+    $this->assertIdentical('k1', $keys->key('k1')['kid']);
+    $this->clock->now += KeySet::MAX_AGE - 1;
+    $this->assertIdentical('k1', $keys->key('k1')['kid']);
+    $this->assertIdentical(1, count(FakeHttp::sent()), 'Served from the cache.');
+    $this->assertIdentical('https://keys.useraccesshub.com/v1/keys.json', FakeHttp::sent()[0]['url']);
+
+    $this->clock->now += 1;
+    $this->assertIdentical('k1', $keys->key('k1')['kid'], 'A 304 keeps the keys.');
+    $sent = FakeHttp::sent();
+    $this->assertIdentical(2, count($sent));
+    $this->assertIdentical('"v1"', $sent[1]['options']['headers']['If-None-Match']);
+    $this->assertIdentical(0, $sent[1]['options']['max_redirects']);
+    $this->assertIdentical($this->clock->now, $keys->lastFetch()['fetched']);
+    $this->assertIdentical($this->clock->now + 100, $keys->lastFetch()['date']);
+  }
+
+  /**
+   * An unknown kid refetches, but at most once a minute.
+   */
+  public function testUnknownKid() {
+    $keys = $this->keySet([$this->keys(['k1']), $this->keys(['k1', 'k2']), $this->keys(['k1', 'k2'])]);
+    $this->assertNull($keys->key('k2'), 'Not refetched in the same second as the first fetch.');
+    $this->clock->now += 1;
+    $this->assertIdentical('k2', $keys->key('k2')['kid'] ?? NULL);
+    $this->assertNull($keys->key('k9'));
+    $this->clock->now += KeySet::REFETCH_INTERVAL - 2;
+    $this->assertNull($keys->key('k9'));
+    $this->assertIdentical(2, count(FakeHttp::sent()), 'No refetch within a minute.');
+    $this->clock->now += 2;
+    $this->assertNull($keys->key('k9'));
+    $this->assertIdentical(3, count(FakeHttp::sent()));
+  }
+
+  /**
+   * A failed fetch keeps the last good keys and retries after a minute.
+   */
+  public function testFailureKeepsKeys() {
+    $keys = $this->keySet([
+      $this->keys(['k1']),
+      ['code' => -111, 'error' => 'Connection refused'],
+      FakeHttp::json(500, NULL),
+      $this->keys(['k1']),
+    ]);
+    $keys->key('k1');
+    $this->clock->now += KeySet::MAX_AGE;
+    $this->assertIdentical('k1', $keys->key('k1')['kid'], 'The old keys still work.');
+    $this->assertIdentical('Connection refused', $keys->lastFetch()['error']);
+    $this->clock->now += 30;
+    $keys->key('k1');
+    $this->assertIdentical(2, count(FakeHttp::sent()), 'No retry within a minute.');
+    $this->clock->now += 30;
+    $keys->key('k1');
+    $this->assertIdentical('The hub answered 500.', $keys->lastFetch()['error']);
+    $this->clock->now += KeySet::REFETCH_INTERVAL;
+    $this->assertTrue($keys->refresh());
+    $this->assertNull($keys->lastFetch()['error']);
+    $this->assertTrue(db_query("SELECT 1 FROM {watchdog} WHERE type = 'useraccesshub' AND message LIKE 'Could not fetch%'")->fetchField(), 'Failures are logged.');
+  }
+
+  /**
+   * Only RS256 signing keys count; anything else isn't a key set.
+   */
+  public function testParse() {
+    $jwks = [
+      ['kty' => 'RSA', 'kid' => 'ok', 'n' => 'AQAB', 'e' => 'AQAB'],
+      ['kty' => 'RSA', 'kid' => 'enc', 'use' => 'enc', 'n' => 'AQAB', 'e' => 'AQAB'],
+      ['kty' => 'EC', 'kid' => 'ec', 'crv' => 'P-256', 'x' => 'a', 'y' => 'b'],
+      ['kty' => 'RSA', 'kid' => 'hs', 'alg' => 'HS256', 'n' => 'AQAB', 'e' => 'AQAB'],
+      ['kty' => 'RSA', 'n' => 'AQAB', 'e' => 'AQAB'],
+    ];
+    $this->assertIdentical(['ok'], array_keys(KeySet::parse((string) json_encode(['keys' => $jwks]))));
+    try {
+      KeySet::parse('{"nope": []}');
+      $this->fail('Parsed something that is not a key set.');
+    }
+    catch (UnexpectedValueException $e) {
+      $this->pass('Something else is not a key set.');
+    }
+  }
+
+  /**
+   * A different keys URL (UAH_KEYS_URL, or a new connection) starts over.
+   */
+  public function testUrlChangeStartsOver() {
+    $keys = $this->keySet([$this->keys(['k1']), $this->keys(['k2'])]);
+    $keys->key('k1');
+    variable_set('useraccesshub_keys_url', 'https://keys.example.com/keys.json');
+    $this->assertIdentical('k2', $keys->key('k2')['kid']);
+    $sent = FakeHttp::sent();
+    $this->assertIdentical('https://keys.example.com/keys.json', $sent[1]['url']);
+    $this->assertFalse(isset($sent[1]['options']['headers']['If-None-Match']));
+  }
+
+  /**
+   * A key set client whose fetches get these answers.
+   *
+   * @param array<int, array<string, mixed>> $answers
+   *   The answers, in order.
+   */
+  protected function keySet(array $answers) {
+    FakeHttp::queue($answers);
+    $settings = new Settings();
+    return new KeySet(new Connection($settings), $settings, $this->clock);
+  }
+
+  /**
+   * A key set answer with these kids.
+   *
+   * @param string[] $kids
+   *   The key IDs.
+   */
+  protected function keys(array $kids) {
+    $keys = [];
+    foreach ($kids as $kid) {
+      $keys[] = ['kty' => 'RSA', 'use' => 'sig', 'alg' => 'RS256', 'kid' => $kid, 'n' => 'AQAB', 'e' => 'AQAB'];
+    }
+    return FakeHttp::json(200, ['keys' => $keys], [
+      'etag' => '"v' . count($kids) . '"',
+      'date' => gmdate('D, d M Y H:i:s', $this->clock->now) . ' GMT',
+    ]);
+  }
+
+}
+
+/**
+ * Every way a hub token can be refused, and the one way it's accepted.
+ */
+class UserAccessHubTokenVerifierTestCase extends DrupalWebTestCase {
+
+  const SITE = 'uahs_01HZZZZZZZZZZZZZZZZZZZZZZZ';
+  const ORIGIN = 'https://shop.example.com';
+  const ISSUER = 'https://api.useraccesshub.com';
+
+  /**
+   * The hub.
+   *
+   * @var \Drupal\Tests\useraccesshub\FakeHub
+   */
+  protected $hub;
+
+  /**
+   * The clock.
+   *
+   * @var \Drupal\Tests\useraccesshub\FakeClock
+   */
+  protected $clock;
+
+  /**
+   * The verifier under test.
+   *
+   * @var \Drupal\useraccesshub\Jwt\TokenVerifier
+   */
+  protected $verifier;
+
+  /**
+   * {@inheritdoc}
+   */
+  public static function getInfo() {
+    return [
+      'name' => 'Token verification',
+      'description' => "Checks on the hub's signed tokens and requests.",
+      'group' => 'User Access Hub',
+    ];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setUp() {
+    parent::setUp('useraccesshub', 'useraccesshub_test');
+    FakeHttp::enable();
+    variable_set('useraccesshub_site_id', self::SITE);
+    $this->clock = new FakeClock();
+    $this->hub = new FakeHub();
+    $this->verifier = $this->verifierWith($this->hub->keys());
+  }
+
+  /**
+   * A good token is accepted once; the same token again is a replay.
+   */
+  public function testAcceptedOnceThenReplayed() {
+    $token = $this->token();
+    $claims = $this->verifier->verify($token, 'uah-sso+jwt', self::ORIGIN, ['nonce' => 'n-123']);
+    $this->assertIdentical('uahu_person', $claims['sub']);
+    $this->assertTrue((new Origins(new Settings()))->isRegistered(self::ORIGIN), 'A verified token registers its aud.');
+    $this->assertRefused('replayed', $token);
+
+    // Expired jtis are purged; current ones are kept.
+    $this->clock->now += 3600;
+    db_insert(TokenVerifier::JTI_TABLE)->fields(['jti' => 'later', 'expire' => $this->clock->now + 10])->execute();
+    $this->verifier->purge();
+    $this->assertIdentical(['later'], db_query('SELECT jti FROM {useraccesshub_jti}')->fetchCol());
+  }
+
+  /**
+   * Leeway: 30 seconds either side, no more.
+   */
+  public function testLeeway() {
+    $this->clock->now += 60 + TokenVerifier::LEEWAY;
+    $this->verifier->verify($this->token(['iat' => 1800000000, 'exp' => 1800000060]), 'uah-sso+jwt', self::ORIGIN);
+    $this->clock->now += 1;
+    $this->assertRefused('expired', $this->token(['iat' => 1800000000, 'exp' => 1800000060]));
+    $future = $this->clock->now + TokenVerifier::LEEWAY + 1;
+    $this->assertRefused('not_yet_valid', $this->token(['iat' => $future, 'exp' => $future + 60]));
+    $this->assertRefused('not_yet_valid', $this->token(['exp' => $this->clock->now + 600]));
+  }
+
+  /**
+   * Each claim is checked exactly, before any key fetch.
+   */
+  public function testClaims() {
+    $this->assertRefused('wrong_site', $this->token(['site' => 'uahs_01HYYYYYYYYYYYYYYYYYYYYYYY']));
+    $this->assertRefused('wrong_issuer', $this->token(['iss' => 'https://evil.example.com']));
+    $this->assertRefused('wrong_audience', $this->token(['aud' => 'https://other.example.com']));
+    $this->assertRefused('claim_mismatch', $this->token(['nonce' => 'n-999']), ['nonce' => 'n-123']);
+    $this->assertRefused('claim_mismatch', $this->token(['nonce' => NULL]), ['nonce' => 'n-123']);
+    $this->assertRefused('malformed', $this->token(['jti' => NULL]));
+    $this->assertRefused('malformed', $this->token(['exp' => NULL]));
+    $this->assertRefused('malformed', $this->token(['exp' => '1800000060']));
+    $this->assertIdentical([], FakeHttp::sent(), 'No claim failure fetches the keys.');
+    $this->assertIdentical([], (new Origins(new Settings()))->all(), 'Refused tokens register nothing.');
+  }
+
+  /**
+   * Each endpoint takes one typ, and only RS256.
+   */
+  public function testTypeAndAlgorithm() {
+    $this->assertRefused('wrong_type', $this->token([], ['typ' => 'uah-notify+jwt']));
+    $this->assertRefused('wrong_type', $this->token([], ['typ' => NULL]));
+    $this->assertRefused('wrong_algorithm', $this->token([], ['alg' => 'none']));
+    $this->assertRefused('wrong_algorithm', $this->token([], ['alg' => 'RS512']));
+    // Algorithm confusion: HS256 "signed" with the public key as the secret.
+    $pem = openssl_pkey_get_details($this->hub->privateKey())['key'];
+    $input = Base64Url::encode((string) json_encode(['alg' => 'HS256', 'typ' => 'uah-sso+jwt', 'kid' => FakeHub::KID]))
+      . '.' . Base64Url::encode((string) json_encode($this->claims()));
+    $this->assertRefused('wrong_algorithm', $input . '.' . Base64Url::encode(hash_hmac('sha256', $input, $pem, TRUE)));
+    $this->assertIdentical([], FakeHttp::sent());
+  }
+
+  /**
+   * Malformed tokens, and a site that isn't connected.
+   */
+  public function testMalformed() {
+    foreach (['', 'abc', 'a.b', 'a.b.c.d', '!!.!!.!!', Base64Url::encode('nope') . '.e30.c2ln'] as $bad) {
+      $this->assertRefused('malformed', $bad);
+    }
+    $this->assertRefused('malformed', $this->token([], ['kid' => NULL]));
+    variable_set('useraccesshub_site_id', '');
+    $this->assertRefused('not_connected', $this->token());
+  }
+
+  /**
+   * Signatures: wrong key, tampered claims, unknown and small keys.
+   */
+  public function testSignature() {
+    $other = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+    $this->assertRefused('bad_signature', $this->token([], [], $other));
+    list($header, , $signature) = explode('.', $this->token());
+    $tampered = $header . '.' . Base64Url::encode((string) json_encode(['sub' => 'uahu_admin'] + $this->claims())) . '.' . $signature;
+    $this->assertRefused('bad_signature', $tampered);
+    $this->assertRefused('unknown_key', $this->token([], ['kid' => 'k9']));
+    $small = openssl_pkey_new(['private_key_bits' => 1024, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+    $this->verifier = $this->verifierWith([FakeHub::jwk($small, 'small')]);
+    $this->assertRefused('unknown_key', $this->token([], ['kid' => 'small'], $small));
+  }
+
+  /**
+   * Hub → site requests are tied to their method, target and body.
+   */
+  public function testRequest() {
+    $body = '{"changes":[]}';
+    $claims = [
+      'htm' => 'POST',
+      'htu' => '/spoke/api/notifications',
+      'bh' => Base64Url::encode(hash('sha256', $body, TRUE)),
+    ];
+    $token = $this->token($claims, ['typ' => 'uah-notify+jwt']);
+    $this->assertIdentical('POST', $this->verifier->verifyRequest($this->request($token, $body), 'uah-notify+jwt')['htm']);
+    $cases = [
+      'body' => [$claims, '{"changes":[1]}', '/spoke/api/notifications'],
+      'target' => [$claims, $body, '/spoke/api/roles'],
+      'query' => [$claims, $body, '/spoke/api/notifications?x=1'],
+      'method' => [['htm' => 'GET'] + $claims, $body, '/spoke/api/notifications'],
+    ];
+    foreach ($cases as $case => $values) {
+      list($caseClaims, $caseBody, $target) = $values;
+      $request = $this->request($this->token($caseClaims, ['typ' => 'uah-notify+jwt']), $caseBody, $target);
+      try {
+        $this->verifier->verifyRequest($request, 'uah-notify+jwt');
+        $this->fail("Accepted a changed $case.");
+      }
+      catch (InvalidToken $e) {
+        $this->assertIdentical('wrong_request', $e->reason, "A changed $case is refused.");
+      }
+    }
+    try {
+      $this->verifier->verifyRequest(['authorization' => ''] + $this->request($token, $body), 'uah-notify+jwt');
+      $this->fail('Accepted a request without a token.');
+    }
+    catch (InvalidToken $e) {
+      $this->assertIdentical('malformed', $e->reason, 'No bearer token is refused.');
+    }
+  }
+
+  /**
+   * Asserts a token is refused for a reason.
+   *
+   * @param string $reason
+   *   The expected reason.
+   * @param string $token
+   *   The token.
+   * @param array<string, string> $expect
+   *   Claims that must match.
+   */
+  protected function assertRefused($reason, $token, array $expect = []) {
+    try {
+      $this->verifier->verify($token, 'uah-sso+jwt', self::ORIGIN, $expect);
+      $this->fail("Accepted a token that should be refused as $reason.");
+    }
+    catch (InvalidToken $e) {
+      $this->assertIdentical($reason, $e->reason, "Refused as $reason: " . $e->getMessage());
+    }
+  }
+
+  /**
+   * Good SSO claims.
+   *
+   * @return array<string, mixed>
+   *   The claims.
+   */
+  protected function claims() {
+    return [
+      'iss' => self::ISSUER,
+      'aud' => self::ORIGIN,
+      'site' => self::SITE,
+      'sub' => 'uahu_person',
+      'nonce' => 'n-123',
+      'iat' => $this->clock->now,
+      'exp' => $this->clock->now + 60,
+      'jti' => bin2hex(random_bytes(8)),
+    ];
+  }
+
+  /**
+   * A signed token; NULL values leave a claim or header out.
+   *
+   * @param array<string, mixed> $claims
+   *   Claims to change.
+   * @param array<string, mixed> $header
+   *   Header values to change.
+   * @param resource|\OpenSSLAsymmetricKey|null $key
+   *   The signing key; the hub's by default.
+   */
+  protected function token(array $claims = [], array $header = [], $key = NULL) {
+    return $this->hub->sign('uah-sso+jwt', $claims + $this->claims(), $header, $key);
+  }
+
+  /**
+   * A hub → site request.
+   */
+  protected function request($token, $body, $target = '/spoke/api/notifications') {
+    return [
+      'method' => 'POST',
+      'uri' => $target,
+      'origin' => self::ORIGIN,
+      'body' => $body,
+      'authorization' => "Bearer $token",
+    ];
+  }
+
+  /**
+   * A verifier whose key set serves these keys.
+   *
+   * @param array<int, array<string, string>> $keys
+   *   The JWKs.
+   */
+  protected function verifierWith(array $keys) {
+    FakeHttp::queue(array_fill(0, 5, FakeHttp::json(200, ['keys' => $keys], ['etag' => '"1"'])));
+    variable_set(FakeHttp::SENT, []);
+    cache_clear_all(KeySet::CID, KeySet::BIN);
+    $settings = new Settings();
+    $connection = new Connection($settings);
+    $keySet = new KeySet($connection, $settings, $this->clock);
+    return new TokenVerifier($connection, $keySet, $this->clock, new Origins($settings));
+  }
+
+}

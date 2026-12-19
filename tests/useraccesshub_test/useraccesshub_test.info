@@ -1,0 +1,6 @@
+name = User Access Hub test
+description = A fake hub for the User Access Hub tests.
+package = Testing
+core = 7.x
+hidden = TRUE
+dependencies[] = useraccesshub

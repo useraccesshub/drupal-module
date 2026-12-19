@@ -1,0 +1,61 @@
+<?php
+
+/**
+ * @file
+ * A fake hub for User Access Hub's tests, answered without the network.
+ */
+
+use Drupal\Tests\useraccesshub\FakeHttp;
+
+/**
+ * Answers drupal_http_request() in tests.
+ *
+ * Set as the drupal_http_request_function variable by FakeHttp::enable().
+ *
+ * @param string $url
+ *   The URL.
+ * @param array $options
+ *   drupal_http_request()'s options.
+ *
+ * @return object
+ *   The answer, as drupal_http_request() gives one.
+ */
+function useraccesshub_test_http_request($url, array $options = []) {
+  $sent = FakeHttp::sent();
+  $sent[] = ['url' => $url, 'options' => $options];
+  variable_set(FakeHttp::SENT, $sent);
+
+  $queue = variable_get(FakeHttp::QUEUE);
+  if (is_array($queue) && $queue !== []) {
+    $answer = array_shift($queue);
+    variable_set(FakeHttp::QUEUE, $queue);
+    return (object) ($answer + ['headers' => [], 'data' => '']);
+  }
+
+  // The fake hub.
+  $parts = parse_url($url);
+  $method = $options['method'] ?? 'GET';
+  $path = $parts['path'] ?? '/';
+  // The site checks its clock against the Date of the key set's answer.
+  $date = ['date' => gmdate('D, d M Y H:i:s') . ' GMT'];
+  if (($parts['host'] ?? '') !== 'api.hub.test') {
+    return (object) ['code' => -1, 'error' => "No network in tests: $url", 'headers' => [], 'data' => ''];
+  }
+  if ($method === 'GET' && $path === '/v1/hub/keys') {
+    return (object) FakeHttp::json(200, ['keys' => variable_get(FakeHttp::KEYS, [])], $date);
+  }
+  if ($method === 'POST' && $path === '/v1/connect/exchange') {
+    $body = json_decode((string) ($options['data'] ?? ''), TRUE);
+    $exchange = variable_get(FakeHttp::EXCHANGE, []);
+    $verifier = is_array($body) && is_string($body['code_verifier'] ?? NULL) ? $body['code_verifier'] : '';
+    $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, TRUE)), '+/', '-_'), '=');
+    if (!is_array($body) || ($body['code'] ?? NULL) !== ($exchange['code'] ?? NULL) || $challenge !== ($exchange['challenge'] ?? NULL)) {
+      return (object) FakeHttp::json(400, [
+        'type' => 'invalid_grant',
+        'detail' => 'The connect code is wrong or was already used.',
+      ], $date);
+    }
+    return (object) FakeHttp::json(200, $exchange['answer'], $date);
+  }
+  return (object) FakeHttp::json(404, ['type' => 'not_found', 'detail' => "No $path here."], $date);
+}

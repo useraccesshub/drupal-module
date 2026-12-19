@@ -2,67 +2,125 @@
 
 /**
  * @file
- * Install hooks for the useraccesshub module.
+ * Requirements, schema, uninstall and updates for User Access Hub.
  */
+
+use Drupal\useraccesshub\Jwt\TokenVerifier;
+use Drupal\useraccesshub\KeySet;
+use Drupal\useraccesshub\Settings;
 
 /**
  * Implements hook_requirements().
  */
 function useraccesshub_requirements($phase) {
-  $requirements = array();
-  $t = get_t();
-
-  $severity = \REQUIREMENT_OK;
-  $value = $t('Installed');
-  $description = $t('OpenSSL is required to securely communicate between User Access Hub and this site.');
-  switch ($phase) {
-    case 'install':
-    case 'runtime':
-      if (!function_exists('openssl_verify')) {
-        $severity = \REQUIREMENT_ERROR;
-        $value = '';
-        $support_url = 'https://www.php.net/manual/openssl.installation.php';
-        $description = $t(
-          'The openssl_verify() PHP function is required by the User Access Hub module. Make sure PHP is compiled with openssl support - !install_link.',
-          array(
-            '!install_link' => l($support_url, $support_url),
-          )
-        );
-      }
-      break;
+  $requirements = [];
+  if (!function_exists('openssl_verify')) {
+    $requirements['useraccesshub_openssl'] = [
+      'title' => t('User Access Hub'),
+      'value' => t('OpenSSL missing'),
+      'description' => t("PHP's OpenSSL extension is needed to check User Access Hub's signatures."),
+      'severity' => REQUIREMENT_ERROR,
+    ];
   }
-
-  $requirements['useraccesshub_openssl'] = array(
-    'title' => $t('OpenSSL support'),
-    'description' => $description,
-    'severity' => $severity,
-    'value' => $value,
-  );
-
   return $requirements;
 }
 
 /**
- * Implements hook_install().
+ * Implements hook_schema().
  */
-function useraccesshub_install() {
+function useraccesshub_schema() {
+  return [
+    'useraccesshub_account' => [
+      'description' => 'Accounts linked to User Access Hub users.',
+      'fields' => [
+        'uid' => [
+          'type' => 'int',
+          'unsigned' => TRUE,
+          'not null' => TRUE,
+          'description' => 'The account.',
+        ],
+        'sub' => [
+          'type' => 'varchar',
+          'length' => 64,
+          'not null' => TRUE,
+          'description' => 'The hub user ID (uahu_…).',
+        ],
+        'version' => [
+          'type' => 'int',
+          'not null' => TRUE,
+          'default' => 0,
+          'description' => 'The last change version applied.',
+        ],
+        'blocked' => [
+          'type' => 'int',
+          'size' => 'tiny',
+          'not null' => TRUE,
+          'default' => 0,
+          'description' => 'Whether the hub removed their access.',
+        ],
+        'linked' => [
+          'type' => 'int',
+          'not null' => TRUE,
+          'default' => 0,
+          'description' => 'When the account was linked.',
+        ],
+      ],
+      'primary key' => ['uid'],
+      'unique keys' => ['sub' => ['sub']],
+    ],
+    'useraccesshub_jti' => [
+      'description' => "IDs of the hub's tokens already accepted, so none is accepted twice.",
+      'fields' => [
+        'jti' => [
+          'type' => 'varchar',
+          'length' => 128,
+          'not null' => TRUE,
+          'description' => "The token's jti.",
+        ],
+        'expire' => [
+          'type' => 'int',
+          'not null' => TRUE,
+          'default' => 0,
+          'description' => 'When the token can no longer be accepted.',
+        ],
+      ],
+      'primary key' => ['jti'],
+      'indexes' => ['expire' => ['expire']],
+    ],
+  ];
+}
 
-  // Generate the API key.
-  variable_set('useraccesshub_api_key', _useraccesshub_generate_key());
+/**
+ * Implements hook_uninstall().
+ */
+function useraccesshub_uninstall() {
+  drupal_load('module', 'useraccesshub');
+  db_delete('variable')
+    ->condition('name', db_like(Settings::PREFIX) . '%', 'LIKE')
+    ->execute();
+  cache_clear_all('variables', 'cache_bootstrap');
+  cache_clear_all(KeySet::CID, KeySet::BIN);
+}
 
-  // Add all roles and the default.
-  $roles = user_roles(TRUE);
-  $role_keys = array_keys($roles);
-  variable_set('useraccesshub_roles', $role_keys);
-  if (count($roles)) {
-    variable_set('useraccesshub_default_role', array_shift($role_keys));
+/**
+ * Removes version 1's settings: connect the site again.
+ *
+ * Version 2 connects with the Connect button, so nothing of version 1's
+ * connection is kept. The managed roles and the after-login path are.
+ */
+function useraccesshub_update_7200() {
+  foreach (['api_key', 'allow_local', 'enabled', 'handshake_enabled', 'public_key', 'site_id', 'default_role'] as $name) {
+    variable_del('useraccesshub_' . $name);
   }
-
-  // Default everything else.
-  variable_set('useraccesshub_allow_local', TRUE);
-  variable_set('useraccesshub_enabled', FALSE);
-  variable_set('useraccesshub_handshake_enabled', TRUE);
-  variable_set('useraccesshub_public_key', '');
-  variable_set('useraccesshub_site_id', '');
-  variable_set('useraccesshub_redirect', '/user');
+  $roles = variable_get('useraccesshub_roles', []);
+  variable_set('useraccesshub_roles', is_array($roles) ? array_values(array_map('strval', $roles)) : []);
+  $redirect = variable_get('useraccesshub_redirect', '/user');
+  $redirect = is_string($redirect) ? '/' . ltrim(trim($redirect), '/') : '/user';
+  variable_set('useraccesshub_redirect', preg_match('#^/[^\s]*$#', $redirect) && $redirect !== '/' ? $redirect : '/user');
+  foreach (useraccesshub_schema() as $table => $schema) {
+    if (!db_table_exists($table)) {
+      db_create_table($table, $schema);
+    }
+  }
+  return t('Removed the version 1 settings. Connect this site again from Configuration › People › User Access Hub.');
 }
