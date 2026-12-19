@@ -192,6 +192,11 @@ function useraccesshub_schema() {
  */
 function useraccesshub_uninstall() {
   drupal_load('module', 'useraccesshub');
+  // Uninstalling disconnects; the linked accounts stay as normal accounts.
+  if (variable_get(Settings::PREFIX . 'site_id', '') !== '') {
+    $linked = db_table_exists('useraccesshub_account') ? (int) db_query('SELECT COUNT(*) FROM {useraccesshub_account}')->fetchField() : 0;
+    watchdog('useraccesshub', 'Uninstalled, so disconnected from User Access Hub. Linked accounts: @count, kept as normal accounts.', ['@count' => $linked], WATCHDOG_WARNING);
+  }
   db_delete('variable')
     ->condition('name', db_like(Settings::PREFIX) . '%', 'LIKE')
     ->execute();

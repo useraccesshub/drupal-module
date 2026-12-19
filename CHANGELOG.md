@@ -1,5 +1,17 @@
 # Changelog
 
+## User Access Hub 7.x-2.0, unreleased
+
+- Version 2 of User Access Hub's protocol, for Drupal 7 on PHP 7.0 or later: the 3.x lines' features, except the hub filter on the People list.
+- Connect with a button, approved in the hub: no API key or public key on the site. The site checks tokens against the hub's published keys.
+- Log in with User Access Hub on the login page and block; accounts are linked to hub users, converted by email or created, with only the managed roles changed.
+- A session guard for linked accounts: hub sessions end after the Login tab's length; a one-time login link (`drush uli`) is break-glass for an hour. No password logins or reset emails for linked accounts.
+- The hub's signed endpoints under `/spoke/api/`: verify, roles, notifications and packages.
+- Checks on the Connection tab and the Status report, run hourly on cron; settings changes, logins and account changes in Recent log messages.
+- Disconnect, and `drush uah-disconnect`, ask what happens to the linked accounts.
+- Removed: the handshake endpoint, its Drush commands, the default role and the API key.
+- Tested with SimpleTest on Drupal 7.103, PHP 7.0 and 8.3.
+
 ## User Access Hub 7.x-1.6, 2024-XX-XX
 
 - Added documentation for overriding configuration.

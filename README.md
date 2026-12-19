@@ -1,79 +1,54 @@
 # User Access Hub
 
-The [User Access Hub](https://www.useraccesshub.com/) is a service that allows administrators to manage users, user access, and roles across a network of CMS sites and will significantly simplify the administrative tasks associated with managing multiple websites.
+[User Access Hub](https://www.useraccesshub.com/) manages people and their roles across many sites. Connect this site once, then give people access from the hub: they log in here with **Log in with User Access Hub**, and the hub decides which roles they get.
 
-[Create a free account to get started](https://www.useraccesshub.com/sign-up).
+- Documentation: <https://docs.useraccesshub.com/>
+- Project page: <https://www.drupal.org/project/useraccesshub>
+- Issue queue: <https://www.drupal.org/project/issues/useraccesshub>
 
-For a full description of the module, visit the [project page](https://www.drupal.org/project/useraccesshub).
+## Versions
 
-Submit bug reports and feature suggestions, or track changes in the [issue queue](https://www.drupal.org/project/issues/useraccesshub).
+This is the 7.x-2.x line, for Drupal 7 on PHP 7.0 or later. The 3.x and 8.x-2.x lines are for later cores; see the project page.
 
-## Table of contents
-
-- Requirements
-- Recommended modules
-- Installation
-- Configuration
-- Overriding Configuration
-- Drush Commands
-- Maintainers
+7.x-1.x used User Access Hub's version 1 protocol, which is switched off. Version 2 has no upgrade path for the connection: after updating from 7.x-1.x, run the database updates and connect the site again. The managed roles and the after-login path are kept.
 
 ## Requirements
 
-- This module requires the openssl_verify() PHP function, which is part of the [OpenSSL library](https://www.php.net/manual/en/book.openssl.php) for PHP.
-
-- This module requires an account on [User Access Hub](https://www.useraccesshub.com/).
-
-## Recommended modules
-
-- [Markdown filter](https://www.drupal.org/project/markdown): When enabled, display of the project's README.md help will be rendered with markdown.
-- [Config override warn](https://www.drupal.org/project/config_override_warn): When enabled, allows notification of overridden config values (in one of the settings.php files) in non-production environments.
+- PHP's OpenSSL extension, to check the hub's signatures.
+- Clean URLs, with the site at the root of its address: the hub sends logins to `/spoke/sso` and calls `/spoke/api/`.
+- A User Access Hub account.
 
 ## Installation
 
-Install as you would normally install a contributed Drupal module. For further information, see [Installing Drupal Modules](https://www.drupal.org/docs/7/extend/installing-modules).
+Install as you would any contributed module (see [Installing modules](https://www.drupal.org/docs/7/extend/installing-modules)), then go to **Configuration › People › User Access Hub**. The settings need the restricted permission *Administer User Access Hub*.
 
-## Configuration
+1. On **Managed roles**, tick the roles the hub may give. Only this site can change the list.
+2. On **Connection**, click **Connect to User Access Hub**. A group owner approves the site in the hub.
+3. On **Login**, choose the longest login session and where people go after logging in.
 
-1. Enable the module at Administration > Extend. This will create an API key at Configuration > User Access Hub > Authentication. None of the fields on this form can be edited through the UI. The 'Enable the Handshake Endpoint' checkbox should be checked.
-1. Select the roles that should be handled by the hub's SSO functionality at Configuration > User Access Hub > Roles. Select the default role.
-1. Add the site to the [User Access Hub](https://www.useraccesshub.com/) hub, setting the API key that was generated from step 1.
-1. In the hub, use the 'Connect' operation to allow the hub to handshake with the site. Once this is complete, settings on Configuration > User Access Hub > Authentication will be updated - 'Public Key' will be populated, 'Site ID' will be populated and the 'Enable the Handshake Endpoint' checkbox will be unchecked.
-1. To enable all User Access Hub functionality, the final step is to check the 'Enable all of the User Access Hub functionality.' checkbox on Configuration > User Access Hub > Settings.
+The Connection tab and the Status report show the connection's checks, which run hourly on cron.
 
-The Drupal core roles of 'Anonymous' is not available on the Configuration > User Access Hub > Roles form. Anonymous users do not need to login. User Access Hub is meant to be used with defined site roles, however selecting the 'Default' role for a user in the hub will assign the Default role defined by the site to the site user when they login through the User Access Hub. 
+## Settings in settings.php
 
-## Overriding Configuration
-
-In many cases, the configuration that exists in the database will need to be overridden. The case of different config values for different environments springs to mind. This can be accomplished by overriding the configuration in a settings.php file:
+The settings are variables, so an environment can override them:
 
 ```php
-$conf['useraccesshub_api_key'] = 'string';
-$conf['useraccesshub_allow_local'] = FALSE;
-$conf['useraccesshub_enabled'] = FALSE;
-$conf['useraccesshub_handshake_enabled'] = TRUE;
-$conf['useraccesshub_public_key'] = 'string';
-$conf['useraccesshub_roles'] = ['role1', 'role2'];
-$conf['useraccesshub_site_id'] = 1;
-$conf['useraccesshub_redirect'] = '/redirect/path';
-$conf['useraccesshub_default_role'] = 'role2';
+$conf['useraccesshub_roles'] = ['4', '5'];
+$conf['useraccesshub_session_lifetime'] = 43200;
+$conf['useraccesshub_redirect'] = '/user';
 ```
 
-## Drush Commands
+Managed roles are role IDs, as strings: Drupal 7 role names can change.
 
-There are two drush commands that allow for enabling and disabling the handshake endpoint, for situations where a site needs to be re-connected.
+## Disconnecting
 
-Enable the handshake endpoint:
+**Disconnect**, on the Connection tab, asks what happens to the accounts linked to the hub: keep them as normal accounts, block them, or delete them, their content attributed to Anonymous. On the command line:
 
 ```bash
-drush uah:hen
+drush uah-disconnect --accounts=block
 ```
 
-Disable the handshake endpoint:
-
-```bash
-drush uah:hd
-```
+Drupal 7 doesn't run a disabled module's code, so disabling and uninstalling can't ask: the linked accounts stay as they are. Disconnect first to block or delete them.
 
 ## Maintainers
 

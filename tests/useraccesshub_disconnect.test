@@ -1,0 +1,309 @@
+<?php
+
+/**
+ * @file
+ * Disconnecting, uninstalling and the log.
+ */
+
+use Drupal\Tests\useraccesshub\FakeHttp;
+use Drupal\useraccesshub\Connect\Connector;
+use Drupal\useraccesshub\SignIn;
+
+/**
+ * Disconnecting, with what happens to the linked accounts.
+ */
+class UserAccessHubDisconnectTestCase extends DrupalWebTestCase {
+
+  const SITE = 'uahs_01HZZZZZZZZZZZZZZZZZZZZZZZ';
+
+  /**
+   * The admin disconnecting, also linked.
+   *
+   * @var object
+   */
+  protected $me;
+
+  /**
+   * The linked accounts, by name.
+   *
+   * @var array<string, object>
+   */
+  protected $linked = [];
+
+  /**
+   * The editor role's ID.
+   *
+   * @var string
+   */
+  protected $editor;
+
+  /**
+   * {@inheritdoc}
+   */
+  public static function getInfo() {
+    return [
+      'name' => 'Disconnect',
+      'description' => 'Keep, block or delete the linked accounts; the command line, the form, uninstalling.',
+      'group' => 'User Access Hub',
+    ];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setUp() {
+    parent::setUp('useraccesshub', 'useraccesshub_test');
+    FakeHttp::enable();
+    $role = (object) ['name' => 'editor'];
+    user_role_save($role);
+    $this->editor = (string) $role->rid;
+    variable_set('useraccesshub_roles', [$this->editor]);
+    variable_set('useraccesshub_session_lifetime', 3600);
+    variable_set('useraccesshub_site_id', self::SITE);
+    variable_set('useraccesshub_origins', ['https://shop.example.com']);
+    variable_set('useraccesshub_' . Connector::STATE_CONNECTED, ['connected' => REQUEST_TIME]);
+    db_insert(SignIn::TABLE)->fields([
+      'state' => 's',
+      'nonce' => 'n',
+      'origin' => 'o',
+      'return_to' => '/',
+      'expire' => REQUEST_TIME + 600,
+    ])->execute();
+
+    $this->me = $this->drupalCreateUser(['administer user access hub', 'administer users']);
+    $accounts = useraccesshub_service('accounts');
+    $version = 1;
+    foreach (['alex' => NULL, 'sam' => NULL, 'me' => $this->me, 'chris' => NULL] as $name => $existing) {
+      $account = $accounts->signIn([
+        'sub' => $this->sub($name),
+        'email' => $existing ? $existing->mail : "$name@example.com",
+        'name' => $existing ? $existing->name : $name,
+        'roles' => [$this->editor],
+        'version' => $version,
+      ]);
+      $this->linked[$name] = $account;
+    }
+    $accounts->applyChange(['sub' => $this->sub('chris'), 'version' => 2, 'blocked' => TRUE]);
+    $GLOBALS['user'] = $this->me;
+  }
+
+  /**
+   * The question lists the accounts, the hub-blocked and the spared.
+   */
+  public function testLinked() {
+    module_load_include('inc', 'useraccesshub', 'useraccesshub.admin');
+    $linked = useraccesshub_service('disconnect')->linked();
+    $this->assertIdentical([$this->me->name, 'alex', 'sam'], array_values($linked['active']), 'By uid.');
+    $this->assertIdentical(['chris'], array_values($linked['blocked']));
+    $this->assertIdentical([$this->me->name], array_values($linked['spared']));
+    $form = useraccesshub_disconnect_question([], $linked);
+    $this->assertIdentical('What should happen to the 3 accounts linked to the hub?', $form['useraccesshub_accounts']['#title']);
+    $this->assertIdentical('keep', $form['useraccesshub_accounts']['#default_value']);
+    $notes = implode(' ', $form['useraccesshub_notes']['#items']);
+    $this->assertTrue(strpos($notes, 'chris, which the hub blocked, stays blocked') !== FALSE, $notes);
+    $this->assertTrue(strpos($notes, $this->me->name . ' (your own account') !== FALSE);
+    $none = useraccesshub_disconnect_question([], ['active' => [], 'blocked' => [], 'spared' => []]);
+    $this->assertIdentical('value', $none['useraccesshub_accounts']['#type']);
+  }
+
+  /**
+   * Keep: normal accounts, roles and settings kept, the hub forgotten.
+   */
+  public function testKeep() {
+    $this->assertIdentical([], useraccesshub_service('disconnect')->disconnect('keep'));
+    $this->assertForgotten();
+    foreach ($this->load() as $name => $account) {
+      $this->assertEqual($name !== 'chris', (bool) $account->status, $name);
+      $this->assertTrue(isset($account->roles[$this->editor]), "$name keeps the role.");
+    }
+  }
+
+  /**
+   * Block: active accounts blocked, except the one doing it.
+   */
+  public function testBlock() {
+    useraccesshub_service('disconnect')->disconnect('block');
+    $this->assertForgotten();
+    foreach ($this->load() as $name => $account) {
+      $this->assertEqual($name === 'me', (bool) $account->status, $name);
+    }
+    $this->assertLogged('Disconnected from User Access Hub. Linked accounts: 4, blocked alex, sam.');
+  }
+
+  /**
+   * Delete: every linked account, hub-blocked too, except the one doing it.
+   */
+  public function testDelete() {
+    $disconnect = useraccesshub_service('disconnect');
+    $delete = $disconnect->disconnect('delete');
+    $expected = array_map(function ($name) {
+      return (int) $this->linked[$name]->uid;
+    }, ['alex', 'sam', 'chris']);
+    $this->assertIdentical($expected, $delete);
+    $disconnect->queueDelete($delete);
+    $disconnect->processNow();
+    $this->assertIdentical(['me'], array_keys($this->load()));
+  }
+
+  /**
+   * The command line asks first; refusing changes nothing.
+   */
+  public function testCommand() {
+    $disconnect = useraccesshub_service('disconnect');
+    $said = [];
+    $say = function ($line) use (&$said) {
+      $said[] = $line;
+    };
+    $no = function () {
+      return FALSE;
+    };
+    $yes = function () {
+      return TRUE;
+    };
+    $this->assertFalse($disconnect->command('block', $no, $say));
+    $this->assertIdentical(self::SITE, variable_get('useraccesshub_site_id'));
+    $this->assertIdentical('Accounts linked to the hub: 3 (' . $this->me->name . ', alex, sam).', $said[0]);
+    $this->assertIdentical('Blocked by the hub, staying blocked: chris.', $said[1]);
+    $this->assertTrue($disconnect->command('delete', $yes, $say));
+    $this->assertIdentical(['me'], array_keys($this->load()));
+    $this->assertIdentical('Disconnected from User Access Hub.', end($said));
+    $this->assertFalse($disconnect->command('keep', $yes, $say), 'Not connected any more.');
+    try {
+      $disconnect->command('remove', $yes, $say);
+      $this->fail('Accepted --accounts=remove.');
+    }
+    catch (InvalidArgumentException $e) {
+      $this->pass('Refused --accounts=remove.');
+    }
+  }
+
+  /**
+   * The Disconnect page, from the Connection tab.
+   */
+  public function testForm() {
+    $GLOBALS['user'] = drupal_anonymous_user();
+    $admin = $this->drupalCreateUser(['administer user access hub', 'administer modules']);
+    $this->drupalLogin($admin);
+    variable_set('useraccesshub_origins', [strtolower($GLOBALS['base_root'])]);
+    $this->drupalGet('admin/config/people/useraccesshub');
+    $this->clickLink('Disconnect');
+    $this->assertText('What should happen to the 3 accounts linked to the hub?');
+    $this->assertText('Managed roles and login settings are kept');
+    $this->drupalPost(NULL, ['useraccesshub_accounts' => 'block'], 'Disconnect');
+    $this->assertText('Disconnected from User Access Hub.');
+    $this->assertFieldById('edit-connect', 'Connect to User Access Hub');
+    $this->refreshVariables();
+    $this->assertForgotten();
+    $this->assertEqual(0, $this->load()['me']->status, "Another admin's account is blocked: it's not the one disconnecting.");
+    $this->drupalGet('admin/config/people/useraccesshub/disconnect');
+    $this->assertText("This site isn't connected to User Access Hub.");
+
+    $this->drupalGet('admin/modules');
+    $this->assertText('disconnect before disabling');
+  }
+
+  /**
+   * Uninstalling keeps the accounts, logs it and leaves nothing behind.
+   */
+  public function testUninstall() {
+    module_disable(['useraccesshub_test', 'useraccesshub']);
+    drupal_uninstall_modules(['useraccesshub_test', 'useraccesshub']);
+    $this->assertLogged('Uninstalled, so disconnected from User Access Hub. Linked accounts: 4, kept as normal accounts.');
+    $this->assertFalse(db_table_exists('useraccesshub_account'));
+    $this->assertFalse(db_table_exists(SignIn::TABLE));
+    $this->assertEqual(4, count($this->load()), 'The accounts are kept.');
+  }
+
+  /**
+   * Settings changes are logged, however they're made.
+   */
+  public function testSettingsLog() {
+    db_delete('watchdog')->execute();
+    $settings = useraccesshub_service('settings');
+    $settings->set('roles', [$this->editor, '99']);
+    $settings->set('session_lifetime', 3600);
+    $settings->set('redirect', '/node');
+    $settings->set('site_id', 'uahs_01HYYYYYYYYYYYYYYYYYYYYYYY');
+    $this->assertIdentical([
+      'Changed "Managed roles" from ' . $this->editor . ' to ' . $this->editor . ', 99.',
+      'Changed "After logging in, go to" from /user to /node.',
+    ], $this->messages(), 'Unchanged values and other variables are not logged.');
+  }
+
+  /**
+   * Password logins of linked accounts, blocks and unblocks are logged.
+   */
+  public function testAccountsLog() {
+    $messages = $this->messages();
+    $this->assertTrue(in_array('Created alex (uid ' . $this->linked['alex']->uid . ') for User Access Hub user ' . $this->sub('alex') . '.', $messages, TRUE));
+    $this->assertTrue(in_array('Converted ' . $this->me->name . ' (uid ' . $this->me->uid . ') to an account linked to User Access Hub user ' . $this->sub('me') . '.', $messages, TRUE));
+    $this->assertTrue(in_array('Blocked chris (uid ' . $this->linked['chris']->uid . '): their access was removed in User Access Hub.', $messages, TRUE));
+    db_delete('watchdog')->execute();
+    useraccesshub_service('accounts')->signIn([
+      'sub' => $this->sub('chris'),
+      'email' => 'chris@example.com',
+      'name' => 'chris',
+      'version' => 3,
+    ]);
+    $GLOBALS['user'] = drupal_anonymous_user();
+    $this->drupalPost('user/login', ['name' => 'chris', 'pass' => 'x'], 'Log in');
+    $this->assertIdentical([
+      'Unblocked chris (uid ' . $this->linked['chris']->uid . '): they were given access again in User Access Hub.',
+      "Did not send user_status_activated to chris, which logs in through User Access Hub.",
+      'Refused a password login for chris, which logs in through User Access Hub.',
+    ], $this->messages());
+  }
+
+  /**
+   * A test person's hub user ID.
+   */
+  protected function sub($name) {
+    return 'uahu_' . str_pad($name, 26, '0', STR_PAD_LEFT);
+  }
+
+  /**
+   * Asserts the hub was forgotten, and the settings kept.
+   */
+  protected function assertForgotten() {
+    $this->assertNull(variable_get('useraccesshub_site_id'));
+    $this->assertNull(variable_get('useraccesshub_origins'));
+    $this->assertNull(variable_get('useraccesshub_' . Connector::STATE_CONNECTED));
+    $this->assertIdentical('0', (string) db_query('SELECT COUNT(*) FROM {' . SignIn::TABLE . '}')->fetchField());
+    $this->assertIdentical([], useraccesshub_service('accounts')->all());
+    $this->assertIdentical([$this->editor], variable_get('useraccesshub_roles'), 'Managed roles are kept.');
+    $this->assertEqual(3600, variable_get('useraccesshub_session_lifetime'), 'Login settings are kept.');
+  }
+
+  /**
+   * The test accounts that still exist, by name.
+   */
+  protected function load() {
+    $accounts = [];
+    foreach ($this->linked as $name => $account) {
+      $loaded = user_load($account->uid, TRUE);
+      if ($loaded) {
+        $accounts[$name] = $loaded;
+      }
+    }
+    return $accounts;
+  }
+
+  /**
+   * The useraccesshub messages logged, oldest first.
+   */
+  protected function messages() {
+    $messages = [];
+    foreach (db_query("SELECT message, variables FROM {watchdog} WHERE type = 'useraccesshub' ORDER BY wid") as $row) {
+      $messages[] = html_entity_decode(strip_tags(format_string($row->message, unserialize($row->variables, ['allowed_classes' => FALSE]))), ENT_QUOTES);
+    }
+    return $messages;
+  }
+
+  /**
+   * Asserts a message was logged.
+   */
+  protected function assertLogged($text) {
+    $this->assertTrue(in_array($text, $this->messages(), TRUE), "Logged: $text");
+  }
+
+}

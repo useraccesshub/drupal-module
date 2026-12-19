@@ -427,3 +427,92 @@ function _useraccesshub_disconnect_link() {
     ],
   ];
 }
+
+/**
+ * Form constructor: Disconnect, with what happens to the linked accounts.
+ */
+function useraccesshub_disconnect_form($form, &$form_state) {
+  if (useraccesshub_service('connection')->siteId() === NULL) {
+    $form['not_connected'] = ['#markup' => '<p>' . t("This site isn't connected to User Access Hub.") . '</p>'];
+    $form['back'] = ['#markup' => l(t('Back to Connection'), 'admin/config/people/useraccesshub')];
+    return $form;
+  }
+  $form = useraccesshub_disconnect_question($form, useraccesshub_service('disconnect')->linked());
+  $form['after'] = [
+    '#theme' => 'item_list',
+    '#items' => [
+      t('The site ID is removed, so nobody can log in through the hub here.'),
+      t('Managed roles and login settings are kept in case you connect again.'),
+      t('The hub notices at its next check and shows the site as disconnected. To stop paying for it, a group owner removes it in User Access Hub.'),
+    ],
+    '#weight' => 50,
+  ];
+  return confirm_form(
+    $form,
+    t('Disconnect from User Access Hub?'),
+    'admin/config/people/useraccesshub',
+    ' ',
+    t('Disconnect'),
+    t('Cancel')
+  );
+}
+
+/**
+ * Form submission handler for useraccesshub_disconnect_form().
+ */
+function useraccesshub_disconnect_form_submit($form, &$form_state) {
+  $disconnect = useraccesshub_service('disconnect');
+  $choice = $form_state['values']['useraccesshub_accounts'] ?? 'keep';
+  $disconnect->queueDelete($disconnect->disconnect(in_array($choice, ['keep', 'block', 'delete'], TRUE) ? $choice : 'keep'));
+  drupal_set_message(t('Disconnected from User Access Hub.'));
+  $form_state['redirect'] = 'admin/config/people/useraccesshub';
+}
+
+/**
+ * The question: what happens to the linked accounts.
+ *
+ * @param array $form
+ *   The form to add it to.
+ * @param array $linked
+ *   From Disconnect::linked().
+ */
+function useraccesshub_disconnect_question(array $form, array $linked) {
+  $count = count($linked['active']);
+  if ($count === 0 && $linked['blocked'] === []) {
+    $form['useraccesshub_accounts'] = ['#type' => 'value', '#value' => 'keep'];
+    return $form;
+  }
+  $form['useraccesshub_accounts'] = [
+    '#type' => 'radios',
+    '#title' => t('What should happen to the @count accounts linked to the hub?', ['@count' => $count]),
+    '#default_value' => 'keep',
+    '#options' => [
+      'keep' => t('Keep them as normal accounts'),
+      'block' => t('Block them'),
+      'delete' => t('Delete them'),
+    ],
+    'keep' => ['#description' => t('They keep their roles and content. Their passwords are random, so each person uses <em>Request new password</em> on the login page to set one.')],
+    'block' => ['#description' => t("They can't log in until an administrator unblocks them in People. Their content stays as it is.")],
+    'delete' => ['#description' => t("Their content is kept and attributed to Anonymous, as with Drupal's own <em>Delete the account and make its content belong to the Anonymous user</em>.")],
+  ];
+  if ($count > 0) {
+    $form['useraccesshub_list'] = [
+      '#type' => 'fieldset',
+      '#title' => t('Show the @count accounts', ['@count' => $count]),
+      '#collapsible' => TRUE,
+      '#collapsed' => TRUE,
+      'names' => ['#markup' => check_plain(implode(', ', $linked['active']))],
+    ];
+  }
+  $notes = [];
+  if ($linked['blocked'] !== []) {
+    $notes[] = t('@names, which the hub blocked, stays blocked. It is deleted if you choose <em>Delete them</em>.', ['@names' => implode(', ', $linked['blocked'])]);
+  }
+  if ($linked['spared'] !== []) {
+    $notes[] = t("@names (your own account, or the site's first account) is kept as a normal account whatever you choose.", ['@names' => implode(', ', $linked['spared'])]);
+  }
+  if ($notes !== []) {
+    $form['useraccesshub_notes'] = ['#theme' => 'item_list', '#items' => $notes];
+  }
+  return $form;
+}

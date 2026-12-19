@@ -1,0 +1,121 @@
+# Checks for the 7.x-2.x line (Drupal 7, PHP 7.0 or later). See
+# design/v2/testing.md in the docs repo.
+#
+# - lint: the module and its tests on PHP 7.0, the lowest the line
+#   supports.
+# - phpcs: coder, with phpcs.xml.dist.
+# - tests: the SimpleTest suite on Drupal 7.103 (as the operations repo's
+#   uah-d7 test site), on the lowest and highest PHP it supports.
+#
+# drupal.org's GitLab CI runs from .gitlab-ci.yml with its Drupal 7
+# template.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint, PHP 7.0
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '7.0'
+          coverage: none
+          tools: none
+      - name: php -l
+        run: find . -type f \( -name '*.php' -o -name '*.module' -o -name '*.install' -o -name '*.inc' -o -name '*.test' \) -not -path './.git/*' -print0 | xargs -0 -n1 php -l
+
+  phpcs:
+    name: phpcs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: module
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+          tools: composer:v2
+      - name: Coder
+        run: |
+          mkdir coder && cd coder
+          composer init --no-interaction --name=uah/coder
+          composer config --no-plugins allow-plugins true
+          composer require --no-interaction --no-progress 'drupal/coder:^9.0'
+      - name: phpcs
+        working-directory: module
+        run: ../coder/vendor/bin/phpcs --standard=phpcs.xml.dist
+
+  tests:
+    name: SimpleTest, Drupal 7.103, PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.0', '8.3']
+    services:
+      db:
+        image: mariadb:10.6
+        env:
+          MARIADB_DATABASE: db
+          MARIADB_USER: db
+          MARIADB_PASSWORD: db
+          MARIADB_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: module
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          extensions: gd, pdo_mysql, curl, mbstring, openssl
+          tools: none
+      - name: Drupal 7.103
+        run: |
+          mkdir drupal
+          curl -fsSL https://ftp.drupal.org/files/projects/drupal-7.103.tar.gz | tar -xz -C drupal --strip-components=1
+          curl -fsSL -o drush.phar https://github.com/drush-ops/drush/releases/download/8.5.0/drush.phar
+          mkdir -p drupal/sites/all/modules
+          cp -r module drupal/sites/all/modules/useraccesshub
+      # Drush 8's phar checks for PHP 7.1+ on start, but Drush 8 runs on 7.0.
+      - name: Install
+        working-directory: drupal
+        env:
+          BOX_REQUIREMENT_CHECKER: '0'
+        run: |
+          php ../drush.phar site-install testing --db-url=mysql://db:db@127.0.0.1:3306/db --account-pass=admin -y
+          php ../drush.phar vset clean_url 1
+          php ../drush.phar en simpletest -y
+      # PHP's server sends paths that aren't files to index.php, which reads
+      # the clean URL from REQUEST_URI.
+      - name: Web server
+        working-directory: drupal
+        run: php -S 127.0.0.1:8888 > "$RUNNER_TEMP/server.log" 2>&1 &
+      - name: SimpleTest
+        working-directory: drupal
+        run: php scripts/run-tests.sh --php "$(command -v php)" --url http://127.0.0.1:8888 --color --directory sites/all/modules/useraccesshub
+      - name: Web server log
+        if: failure()
+        run: tail -n 100 "$RUNNER_TEMP/server.log" || true

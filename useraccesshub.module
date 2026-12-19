@@ -12,6 +12,7 @@ use Drupal\useraccesshub\Accounts;
 use Drupal\useraccesshub\Checks;
 use Drupal\useraccesshub\Connect\Connector;
 use Drupal\useraccesshub\Connection;
+use Drupal\useraccesshub\Disconnect;
 use Drupal\useraccesshub\Jwt\TokenVerifier;
 use Drupal\useraccesshub\KeySet;
 use Drupal\useraccesshub\ManagedRoles;
@@ -56,7 +57,7 @@ function _useraccesshub_autoload($class) {
  * @param string $name
  *   The service: settings, clock, connection, origins, key_set,
  *   token_verifier, managed_roles, connector, checks, sessions, accounts,
- *   sign_in, session_guard, packages or spoke_api.
+ *   sign_in, session_guard, packages, spoke_api or disconnect.
  *
  * @return object
  *   The service.
@@ -123,6 +124,10 @@ function useraccesshub_service($name) {
 
       case 'spoke_api':
         $services[$name] = new SpokeApi(useraccesshub_service('token_verifier'), useraccesshub_service('connection'), useraccesshub_service('managed_roles'), useraccesshub_service('checks'), useraccesshub_service('accounts'), useraccesshub_service('packages'));
+        break;
+
+      case 'disconnect':
+        $services[$name] = new Disconnect(useraccesshub_service('settings'), useraccesshub_service('accounts'), useraccesshub_service('sessions'));
         break;
 
       default:
@@ -211,12 +216,38 @@ function useraccesshub_menu() {
       'file' => 'useraccesshub.pages.inc',
     ];
   }
+  $items['admin/config/people/useraccesshub/disconnect'] = [
+    'title' => 'Disconnect from User Access Hub',
+    'page callback' => 'drupal_get_form',
+    'page arguments' => ['useraccesshub_disconnect_form'],
+    'type' => MENU_CALLBACK,
+  ] + $admin;
   $items[Connector::CALLBACK_PATH] = [
     'title' => 'Connect to User Access Hub',
     'page callback' => 'useraccesshub_connect_callback',
     'type' => MENU_CALLBACK,
   ] + $admin;
   return $items;
+}
+
+/**
+ * Implements hook_form_FORM_ID_alter() for system_modules.
+ *
+ * Drupal 7 doesn't run a disabled module's hooks, so uninstalling can't ask
+ * what happens to the linked accounts: the module list says to disconnect
+ * first.
+ */
+function useraccesshub_form_system_modules_alter(&$form, &$form_state) {
+  if (!isset($form['modules']) || !is_array($form['modules'])) {
+    return;
+  }
+  foreach (element_children($form['modules']) as $package) {
+    if (isset($form['modules'][$package]['useraccesshub']['description']['#markup'])) {
+      $form['modules'][$package]['useraccesshub']['description']['#markup'] .= ' ' . t('To block or delete the accounts linked to the hub, <a href="@disconnect">disconnect</a> before disabling; otherwise they stay as normal accounts.', [
+        '@disconnect' => url('admin/config/people/useraccesshub/disconnect'),
+      ]);
+    }
+  }
 }
 
 /**
@@ -230,6 +261,17 @@ function useraccesshub_user_role_delete($role) {
   if (is_array($roles)) {
     $settings->set('roles', array_values(array_diff(array_map('strval', $roles), [(string) $role->rid])));
   }
+}
+
+/**
+ * Implements hook_help().
+ */
+function useraccesshub_help($path, $arg) {
+  if ($path !== 'admin/help#useraccesshub') {
+    return NULL;
+  }
+  return '<p>' . t('User Access Hub manages people and their roles across many sites. Once this site is connected, people the hub gives access log in here with <em>Log in with User Access Hub</em>, and the hub decides which of the managed roles they get.') . '</p>'
+    . '<p>' . t('See the <a href="@docs">User Access Hub documentation</a>.', ['@docs' => 'https://docs.useraccesshub.com/']) . '</p>';
 }
 
 /**
