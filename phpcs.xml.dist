@@ -3,6 +3,7 @@
   <description>Drupal coding standards for User Access Hub.</description>
   <file>.</file>
   <exclude-pattern>*/useraccesshub/vendor/*</exclude-pattern>
+  <exclude-pattern>*/useraccesshub/.github/*</exclude-pattern>
   <arg name="extensions" value="php,module,inc,install,test,profile,theme,css,info,txt,md,yml"/>
   <arg value="s"/>
   <arg name="report-width" value="120"/>
