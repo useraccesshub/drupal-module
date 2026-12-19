@@ -1,0 +1,323 @@
+<?php
+
+/**
+ * @file
+ * The endpoints the hub calls, and the package report.
+ */
+
+use Drupal\Tests\useraccesshub\FakeHttp;
+use Drupal\Tests\useraccesshub\FakeHub;
+use Drupal\useraccesshub\Checks;
+use Drupal\useraccesshub\Packages;
+use Drupal\useraccesshub\SpokeApi;
+
+/**
+ * Verify, roles, notifications and packages.
+ */
+class UserAccessHubSpokeApiTestCase extends DrupalWebTestCase {
+
+  const SITE = 'uahs_01HZZZZZZZZZZZZZZZZZZZZZZZ';
+  const ORIGIN = 'https://shop.example.com';
+  const JO = 'uahu_0000000000000000000000000j';
+  const SAM = 'uahu_000000000000000000000000sa';
+
+  /**
+   * The fake hub.
+   *
+   * @var \Drupal\Tests\useraccesshub\FakeHub
+   */
+  protected $hub;
+
+  /**
+   * Role IDs, by name: editor and author are managed.
+   *
+   * @var array<string, string>
+   */
+  protected $rids = [];
+
+  /**
+   * {@inheritdoc}
+   */
+  public static function getInfo() {
+    return [
+      'name' => 'Spoke API',
+      'description' => "The hub's signed requests: verify, roles, notifications and packages.",
+      'group' => 'User Access Hub',
+    ];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setUp() {
+    parent::setUp('useraccesshub', 'useraccesshub_test');
+    FakeHttp::enable();
+    foreach (['editor', 'author', 'support'] as $name) {
+      $role = (object) ['name' => $name];
+      user_role_save($role);
+      $this->rids[$name] = (string) $role->rid;
+    }
+    variable_set('useraccesshub_roles', [$this->rids['editor'], $this->rids['author']]);
+    $this->hub = new FakeHub();
+    $this->hub->install();
+    variable_set('useraccesshub_site_id', self::SITE);
+    variable_set('useraccesshub_issuer', FakeHub::HUB);
+    variable_set('useraccesshub_keys_url', FakeHub::HUB . '/v1/hub/keys');
+    variable_set('useraccesshub_origins', [self::ORIGIN, $this->origin()]);
+    drupal_static_reset('useraccesshub_service');
+  }
+
+  /**
+   * Verification proves the hub reached this address.
+   */
+  public function testVerify() {
+    $this->assertAnswer(200, ['site' => self::SITE, 'nonce' => 'n-1'], $this->handle('verify', '{"nonce":"n-1"}'));
+    $this->assertNotNull(useraccesshub_service('checks')->verified(self::ORIGIN));
+    foreach (['{}', '{"nonce":""}', '{"nonce":7}', json_encode(['nonce' => str_repeat('n', 65)])] as $bad) {
+      $this->assertIdentical(400, $this->handle('verify', $bad)[0], $bad);
+    }
+  }
+
+  /**
+   * The managed roles, by role ID.
+   */
+  public function testRoles() {
+    $this->assertAnswer(200, ['roles' => [
+      ['machine_name' => $this->rids['editor'], 'label' => 'editor', 'admin_level' => FALSE],
+      ['machine_name' => $this->rids['author'], 'label' => 'author', 'admin_level' => FALSE],
+    ],
+    ], $this->handle('roles', '{}'));
+    $this->assertNotNull(useraccesshub_service('managed_roles')->lastRead());
+    $this->assertIdentical('roles request', variable_get('useraccesshub_' . Checks::STATE_LAST_MESSAGE)['type']);
+  }
+
+  /**
+   * Notifications apply newer changes: role changes and removals.
+   */
+  public function testNotifications() {
+    $accounts = useraccesshub_service('accounts');
+    $jo = $accounts->signIn([
+      'sub' => self::JO,
+      'email' => 'jo@example.com',
+      'name' => 'Jo',
+      'roles' => [$this->rids['editor']],
+      'version' => 2,
+    ]);
+    $sam = $accounts->signIn(['sub' => self::SAM, 'email' => 'sam@example.com', 'name' => 'Sam', 'version' => 1]);
+    $changes = [
+      ['sub' => self::JO, 'version' => 1, 'roles' => []],
+      ['sub' => self::SAM, 'version' => 2, 'roles' => [$this->rids['editor'], $this->rids['support']]],
+      ['sub' => 'uahu_00000000000000000000000000', 'version' => 9, 'blocked' => TRUE],
+    ];
+    $this->assertAnswer(200, ['received' => 3, 'applied' => 1], $this->handle('notify', json_encode(['changes' => $changes])));
+    $this->assertTrue(isset(user_load($jo->uid, TRUE)->roles[$this->rids['editor']]), 'An older change was ignored.');
+    $this->assertIdentical([DRUPAL_AUTHENTICATED_RID, (int) $this->rids['editor']], array_keys(user_load($sam->uid, TRUE)->roles), 'Only managed roles.');
+
+    // Jo logs in, then is removed: blocked, not deleted, and logged out.
+    db_insert('sessions')->fields([
+      'uid' => $jo->uid,
+      'sid' => 'jo-session',
+      'ssid' => '',
+      'hostname' => '127.0.0.1',
+      'timestamp' => REQUEST_TIME,
+      'session' => '',
+    ])->execute();
+    $removal = ['sub' => self::JO, 'version' => 3, 'blocked' => TRUE];
+    $this->assertAnswer(200, ['received' => 1, 'applied' => 1], $this->handle('notify', json_encode(['changes' => [$removal]])));
+    $this->assertEqual(0, user_load($jo->uid, TRUE)->status, 'Removed: blocked.');
+    $this->assertIdentical('0', (string) db_query('SELECT COUNT(*) FROM {sessions} WHERE uid = :uid', [':uid' => $jo->uid])->fetchField(), 'Sessions ended.');
+    $this->assertIdentical('notification', variable_get('useraccesshub_' . Checks::STATE_LAST_MESSAGE)['type']);
+    foreach (['{}', '{"changes": {"a": 1}}', '[]', json_encode(['changes' => array_fill(0, 1001, [])])] as $bad) {
+      $this->assertIdentical(400, $this->handle('notify', $bad)[0], substr($bad, 0, 30));
+    }
+  }
+
+  /**
+   * The package report: core once, this module as custom.
+   */
+  public function testPackages() {
+    list($status, $report) = $this->handle('packages', '{}');
+    $this->assertIdentical(200, $status);
+    $this->assertIdentical('drupal', $report['platform']);
+    $this->assertIdentical(VERSION, $report['platform_version']);
+    $core = $report['packages'][0];
+    $this->assertIdentical(['name' => 'drupal', 'type' => 'core', 'version' => VERSION, 'custom' => FALSE], array_diff_key($core, ['includes' => TRUE]));
+    foreach (['system', 'user', variable_get('theme_default', 'bartik')] as $name) {
+      $this->assertTrue(in_array($name, $core['includes'], TRUE), "Core includes $name.");
+    }
+    $this->assertFalse(in_array('garland', $core['includes'], TRUE), "A theme that isn't enabled isn't reported.");
+    $byName = [];
+    foreach ($report['packages'] as $package) {
+      $byName[$package['name']] = $package;
+    }
+    $this->assertTrue($byName['useraccesshub']['custom'] ?? FALSE, 'A checkout with no project key is custom.');
+    $this->assertIdentical(['useraccesshub'], $byName['useraccesshub']['includes'] ?? NULL, 'A checkout has no project key to group by.');
+    $this->assertIdentical('package report', variable_get('useraccesshub_' . Checks::STATE_LAST_MESSAGE)['type']);
+  }
+
+  /**
+   * Contrib grouped under its project; custom one by one; core once.
+   */
+  public function testGroup() {
+    $report = Packages::group([
+      'module' => [
+        'node' => ['info' => ['project' => 'drupal', 'version' => '7.103'], 'path' => 'modules/node'],
+        'standard' => ['info' => [], 'path' => 'profiles/standard'],
+        'views_ui' => [
+          'info' => ['project' => 'views', 'version' => '7.x-3.29'],
+          'path' => 'sites/all/modules/views/views_ui',
+        ],
+        'views' => ['info' => ['project' => 'views', 'version' => '7.x-3.29'], 'path' => 'sites/all/modules/views'],
+        'my_custom' => ['info' => [], 'path' => 'sites/all/modules/custom/my_custom'],
+        'my_profile' => ['info' => [], 'path' => 'profiles/my_profile'],
+      ],
+      'theme' => [
+        'bartik' => ['info' => [], 'path' => 'themes/bartik'],
+        'zen' => ['info' => ['project' => 'zen', 'version' => '7.x-6.4'], 'path' => 'sites/all/themes/zen'],
+      ],
+    ], '7.103');
+    $this->assertIdentical([
+      ['drupal', 'core', '7.103', FALSE, ['bartik', 'node', 'standard']],
+      ['my_custom', 'module', NULL, TRUE, ['my_custom']],
+      ['my_profile', 'module', NULL, TRUE, ['my_profile']],
+      ['views', 'module', '7.x-3.29', FALSE, ['views', 'views_ui']],
+      ['zen', 'theme', '7.x-6.4', FALSE, ['zen']],
+    ], array_map('array_values', $report));
+    $this->assertIdentical(['name', 'type', 'version', 'custom', 'includes'], array_keys($report[0]));
+  }
+
+  /**
+   * One typ per endpoint; the token is for this method, path and body.
+   */
+  public function testRefusals() {
+    $this->assertError(401, 'invalid_token', $this->handle('roles', '{}', 'verify'));
+    $this->assertError(401, 'invalid_token', $this->handle('verify', '{"nonce":"a"}', 'verify', '{"nonce":"b"}'));
+    $this->assertError(401, 'invalid_token', $this->handle('verify', '{"nonce":"a"}', 'verify', NULL, '/spoke/api/roles'));
+    $request = $this->request('roles', '{}');
+    $request['authorization'] = '';
+    $this->assertError(401, 'invalid_token', useraccesshub_service('spoke_api')->handle($request, 'roles'));
+    $forged = $this->request('roles', '{}');
+    $forged['authorization'] = (new FakeHub())->authorization('roles', self::ORIGIN, self::SITE, '/spoke/api/roles', '{}');
+    $this->assertError(401, 'invalid_token', useraccesshub_service('spoke_api')->handle($forged, 'roles'));
+
+    // Replays are refused.
+    $request = $this->request('roles', '{}');
+    $this->assertIdentical(200, useraccesshub_service('spoke_api')->handle($request, 'roles')[0]);
+    $this->assertError(401, 'invalid_token', useraccesshub_service('spoke_api')->handle($request, 'roles'));
+
+    $this->assertError(413, 'too_large', $this->handle('roles', str_repeat(' ', SpokeApi::MAX_BYTES + 1)));
+    $get = $this->request('roles', '{}');
+    $get['method'] = 'GET';
+    $this->assertError(405, 'method_not_allowed', useraccesshub_service('spoke_api')->handle($get, 'roles'));
+    $this->assertError(400, 'invalid_body', $this->handle('roles', 'not json'));
+    $this->assertError(400, 'invalid_body', $this->handle('roles', '"a string"'));
+  }
+
+  /**
+   * A disconnected site, or one connected as another site, says so.
+   */
+  public function testNotConnected() {
+    $other = $this->request('roles', '{}');
+    $other['authorization'] = $this->hub->authorization('roles', self::ORIGIN, 'uahs_01HYYYYYYYYYYYYYYYYYYYYYYY', '/spoke/api/roles', '{}');
+    $this->assertError(409, 'not_connected', useraccesshub_service('spoke_api')->handle($other, 'roles'));
+    variable_del('useraccesshub_site_id');
+    $this->assertError(409, 'not_connected', $this->handle('roles', '{}'));
+  }
+
+  /**
+   * Over HTTP: the answers, their status and headers.
+   */
+  public function testHttp() {
+    list($status, $body) = $this->post('verify', 'verify', '{"nonce":"n-2"}');
+    $this->assertIdentical(200, $status);
+    $this->assertIdentical(['site' => self::SITE, 'nonce' => 'n-2'], $body);
+    $this->assertTrue(strpos((string) $this->drupalGetHeader('content-type'), 'application/json') === 0, 'JSON.');
+    $this->assertIdentical('no-store', $this->drupalGetHeader('cache-control'));
+    $this->refreshVariables();
+    $this->assertNotNull(useraccesshub_service('checks')->verified($this->origin()), "The hub reached the site's own address.");
+
+    list($status, $body) = $this->post('notify', 'notifications', '{"changes":[]}');
+    $this->assertIdentical([200, ['received' => 0, 'applied' => 0]], [$status, $body]);
+    list($status, $body) = $this->post('roles', 'packages', '{}');
+    $this->assertIdentical([401, 'invalid_token'], [$status, $body['error']]);
+
+    $this->drupalGet('spoke/api/roles');
+    $this->assertResponse(405);
+    $this->assertIdentical('POST', $this->drupalGetHeader('allow'));
+  }
+
+  /**
+   * Asserts an answer.
+   */
+  protected function assertAnswer($status, array $body, array $answer) {
+    $this->assertIdentical($status, $answer[0], json_encode($answer[1]));
+    $this->assertIdentical($body, $answer[1]);
+  }
+
+  /**
+   * Asserts an error answer.
+   */
+  protected function assertError($status, $error, array $answer) {
+    $this->assertIdentical($status, $answer[0], json_encode($answer[1]));
+    $this->assertIdentical($error, $answer[1]['error'] ?? NULL);
+  }
+
+  /**
+   * Handles a signed request in this process.
+   *
+   * @param string $message
+   *   The endpoint.
+   * @param string $body
+   *   The body sent.
+   * @param string|null $signedAs
+   *   The message the token is for, if not this one.
+   * @param string|null $signedBody
+   *   The body the token is for, if not this one.
+   * @param string|null $signedPath
+   *   The path the token is for, if not this one's.
+   */
+  protected function handle($message, $body, $signedAs = NULL, $signedBody = NULL, $signedPath = NULL) {
+    return useraccesshub_service('spoke_api')->handle($this->request($message, $body, $signedAs, $signedBody, $signedPath), $message);
+  }
+
+  /**
+   * A signed request, as TokenVerifier::currentRequest() gives it.
+   */
+  protected function request($message, $body, $signedAs = NULL, $signedBody = NULL, $signedPath = NULL) {
+    $paths = ['verify' => 'verify', 'roles' => 'roles', 'notify' => 'notifications', 'packages' => 'packages'];
+    $path = '/spoke/api/' . $paths[$message];
+    return [
+      'method' => 'POST',
+      'uri' => $path,
+      'origin' => self::ORIGIN,
+      'body' => $body,
+      'authorization' => $this->hub->authorization($signedAs ?? $message, self::ORIGIN, self::SITE, $signedPath ?? $path, $signedBody ?? $body),
+    ];
+  }
+
+  /**
+   * Posts a signed request to the site.
+   *
+   * @return array{0: int, 1: mixed}
+   *   The status and the decoded answer.
+   */
+  protected function post($message, $endpoint, $body) {
+    $url = url('spoke/api/' . $endpoint, ['absolute' => TRUE]);
+    $authorization = $this->hub->authorization($message, $this->origin(), self::SITE, (string) parse_url($url, PHP_URL_PATH), $body);
+    $answer = $this->curlExec([
+      CURLOPT_URL => $url,
+      CURLOPT_POST => TRUE,
+      CURLOPT_POSTFIELDS => $body,
+      CURLOPT_HTTPHEADER => ['Authorization: ' . $authorization, 'Content-Type: application/json'],
+    ]);
+    return [(int) curl_getinfo($this->curlHandle, CURLINFO_HTTP_CODE), json_decode($answer, TRUE)];
+  }
+
+  /**
+   * This site's address, as the module sees it.
+   */
+  protected function origin() {
+    return strtolower($GLOBALS['base_root']);
+  }
+
+}

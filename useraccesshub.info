@@ -7,3 +7,4 @@ configure = admin/config/people/useraccesshub
 files[] = tests/useraccesshub_foundation.test
 files[] = tests/useraccesshub_connect.test
 files[] = tests/useraccesshub_sso.test
+files[] = tests/useraccesshub_api.test

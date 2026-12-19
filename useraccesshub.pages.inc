@@ -2,9 +2,10 @@
 
 /**
  * @file
- * Logging in through the hub: the start and the SSO endpoint.
+ * Logging in through the hub, and the endpoints the hub calls.
  */
 
+use Drupal\useraccesshub\Jwt\TokenVerifier;
 use Drupal\useraccesshub\SignIn;
 use Drupal\useraccesshub\SignInRefused;
 
@@ -100,4 +101,30 @@ function _useraccesshub_state_cookie($value, $expires) {
     . '; secure; HttpOnly; SameSite=None';
   // Not drupal_add_http_header(): that would replace the session cookie.
   header('Set-Cookie: ' . $cookie, FALSE);
+}
+
+/**
+ * Page callback: an endpoint the hub calls, answered in JSON.
+ *
+ * @param string $message
+ *   The endpoint: verify, roles, notify or packages.
+ */
+function useraccesshub_api($message) {
+  drupal_page_is_cacheable(FALSE);
+  list($status, $body) = useraccesshub_service('spoke_api')->handle(TokenVerifier::currentRequest(), $message);
+  $reasons = [
+    200 => 'OK',
+    400 => 'Bad Request',
+    401 => 'Unauthorized',
+    405 => 'Method Not Allowed',
+    409 => 'Conflict',
+    413 => 'Payload Too Large',
+  ];
+  drupal_add_http_header('Status', $status . ' ' . $reasons[$status]);
+  drupal_add_http_header('Cache-Control', 'no-store');
+  if ($status === 405) {
+    drupal_add_http_header('Allow', 'POST');
+  }
+  drupal_json_output($body);
+  drupal_exit();
 }

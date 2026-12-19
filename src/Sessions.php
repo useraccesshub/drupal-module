@@ -13,7 +13,9 @@ final class Sessions {
    * Ends every session of an account.
    */
   public function endAll(int $uid) {
-    drupal_session_destroy_uid($uid);
+    // Not drupal_session_destroy_uid(), which does nothing while sessions
+    // aren't saved, as during cron.
+    db_delete('sessions')->condition('uid', $uid)->execute();
   }
 
   /**

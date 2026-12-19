@@ -15,9 +15,11 @@ use Drupal\useraccesshub\Connection;
 use Drupal\useraccesshub\Jwt\TokenVerifier;
 use Drupal\useraccesshub\KeySet;
 use Drupal\useraccesshub\ManagedRoles;
+use Drupal\useraccesshub\Packages;
 use Drupal\useraccesshub\SessionGuard;
 use Drupal\useraccesshub\Sessions;
 use Drupal\useraccesshub\SignIn;
+use Drupal\useraccesshub\SpokeApi;
 use Drupal\useraccesshub\Origins;
 use Drupal\useraccesshub\Settings;
 use Drupal\useraccesshub\SystemClock;
@@ -54,7 +56,7 @@ function _useraccesshub_autoload($class) {
  * @param string $name
  *   The service: settings, clock, connection, origins, key_set,
  *   token_verifier, managed_roles, connector, checks, sessions, accounts,
- *   sign_in or session_guard.
+ *   sign_in, session_guard, packages or spoke_api.
  *
  * @return object
  *   The service.
@@ -113,6 +115,14 @@ function useraccesshub_service($name) {
 
       case 'session_guard':
         $services[$name] = new SessionGuard(useraccesshub_service('accounts'), useraccesshub_service('clock'), useraccesshub_session_lifetime());
+        break;
+
+      case 'packages':
+        $services[$name] = new Packages();
+        break;
+
+      case 'spoke_api':
+        $services[$name] = new SpokeApi(useraccesshub_service('token_verifier'), useraccesshub_service('connection'), useraccesshub_service('managed_roles'), useraccesshub_service('checks'), useraccesshub_service('accounts'), useraccesshub_service('packages'));
         break;
 
       default:
@@ -191,6 +201,16 @@ function useraccesshub_menu() {
     'type' => MENU_CALLBACK,
     'file' => 'useraccesshub.pages.inc',
   ];
+  foreach (['verify' => 'verify', 'roles' => 'roles', 'notifications' => 'notify', 'packages' => 'packages'] as $path => $message) {
+    $items['spoke/api/' . $path] = [
+      'page callback' => 'useraccesshub_api',
+      'page arguments' => [$message],
+      // The hub's signed requests: SpokeApi checks each token.
+      'access callback' => TRUE,
+      'type' => MENU_CALLBACK,
+      'file' => 'useraccesshub.pages.inc',
+    ];
+  }
   $items[Connector::CALLBACK_PATH] = [
     'title' => 'Connect to User Access Hub',
     'page callback' => 'useraccesshub_connect_callback',
