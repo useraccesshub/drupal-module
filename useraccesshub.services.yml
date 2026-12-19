@@ -45,7 +45,7 @@ services:
     alias: useraccesshub.accounts
   useraccesshub.sessions:
     class: Drupal\useraccesshub\Sessions
-    arguments: ['@session_manager', '@?Drupal\Core\Session\UserSessionRepositoryInterface', '@?Drupal\user\LoginFinalizer', '@?Drupal\user\LogoutFinalizer']
+    arguments: ['@session_manager']
   useraccesshub.sign_in:
     class: Drupal\useraccesshub\SignIn
     arguments: ['@useraccesshub.connection', '@useraccesshub.connector', '@useraccesshub.token_verifier', '@useraccesshub.accounts', '@keyvalue.expirable', '@config.factory', '@datetime.time', '@logger.channel.useraccesshub']
@@ -64,7 +64,7 @@ services:
     arguments: ['@useraccesshub.connection', '@useraccesshub.origins', '@useraccesshub.accounts', '@useraccesshub.managed_roles', '@request_stack', '@current_route_match', '@redirect.destination', '@date.formatter', '@string_translation']
   useraccesshub.disconnect:
     class: Drupal\useraccesshub\Disconnect
-    arguments: ['@config.factory', '@useraccesshub.accounts', '@useraccesshub.origins', '@state', '@keyvalue.expirable', '@entity_type.manager', '@useraccesshub.sessions', '@current_user', '@request_stack', '@logger.channel.useraccesshub', '@?Drupal\user\AccountCancellation']
+    arguments: ['@config.factory', '@useraccesshub.accounts', '@useraccesshub.origins', '@state', '@keyvalue.expirable', '@entity_type.manager', '@useraccesshub.sessions', '@current_user', '@request_stack', '@logger.channel.useraccesshub']
   Drupal\useraccesshub\Disconnect:
     alias: useraccesshub.disconnect
   useraccesshub.settings_log:

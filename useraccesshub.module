@@ -13,7 +13,6 @@ use Drupal\Core\Routing\RouteMatchInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\useraccesshub\Form\DisconnectForm;
 use Drupal\useraccesshub\SignIn;
-use Drupal\user\AccountCancellation;
 use Drupal\user\RoleInterface;
 use Drupal\user\UserInterface;
 use Drupal\views\ViewExecutable;
@@ -252,12 +251,6 @@ function useraccesshub_uninstall_confirm_submit(array &$form, FormStateInterface
 function useraccesshub_uninstall_confirm_delete(array &$form, FormStateInterface $form_state): void {
   $uids = $form_state->get('useraccesshub_delete');
   foreach (is_array($uids) ? $uids : [] as $uid) {
-    // AccountCancellation replaces user_cancel() from Drupal 11.5.
-    if (class_exists(AccountCancellation::class) && \Drupal::hasService(AccountCancellation::class)) {
-      \Drupal::service(AccountCancellation::class)->cancel([], (int) $uid, 'user_cancel_reassign');
-      continue;
-    }
-    // @phpstan-ignore function.deprecated (Drupal 11.0 to 11.4 have no AccountCancellation.)
     user_cancel([], (int) $uid, 'user_cancel_reassign');
   }
 }

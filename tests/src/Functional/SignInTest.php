@@ -7,7 +7,6 @@ namespace Drupal\Tests\useraccesshub\Functional;
 use Drupal\Core\Url;
 use Drupal\Tests\useraccesshub\Traits\FakeHub;
 use Drupal\useraccesshub\SignIn;
-use Drupal\user\OneTimeAuthentication;
 use Drupal\user\UserInterface;
 
 /**
@@ -158,10 +157,6 @@ final class SignInTest extends HubTestBase {
    * A one-time login link that logs in straight away, as drush uli makes.
    */
   private function oneTimeLoginUrl(UserInterface $account): string {
-    // OneTimeAuthentication replaces user_pass_reset_url() from Drupal 11.4.
-    if (class_exists(OneTimeAuthentication::class)) {
-      return $this->container->get(OneTimeAuthentication::class)->generateOneTimeLoginUrl($account, [], TRUE)->toString();
-    }
     // Stamped now: user_pass_reset_url() uses this process's request time,
     // which is older than the hub login, and Drupal 10 refuses links from
     // before the last login.
@@ -169,7 +164,6 @@ final class SignInTest extends HubTestBase {
     return Url::fromRoute('user.reset.login', [
       'uid' => $account->id(),
       'timestamp' => $timestamp,
-      // @phpstan-ignore function.deprecated (Drupal 10.0 to 11.3.)
       'hash' => user_pass_rehash($account, $timestamp),
     ], ['absolute' => TRUE])->toString();
   }

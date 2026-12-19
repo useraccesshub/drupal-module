@@ -97,12 +97,6 @@ final class Disconnect {
    */
   private $logger;
 
-  /**
-   * The account cancellation.
-   *
-   * @var object|null
-   */
-  private $accountCancellation;
 
   /**
    * What can happen to the linked accounts.
@@ -111,10 +105,8 @@ final class Disconnect {
 
   /**
    * Constructs the service.
-   *
-   * The last argument is core's AccountCancellation, from Drupal 11.5.
    */
-  public function __construct(ConfigFactoryInterface $configFactory, Accounts $accounts, Origins $origins, StateInterface $state, KeyValueExpirableFactoryInterface $keyValueExpirable, EntityTypeManagerInterface $entityTypeManager, Sessions $sessions, AccountProxyInterface $currentUser, RequestStack $requestStack, LoggerInterface $logger, ?object $accountCancellation = NULL) {
+  public function __construct(ConfigFactoryInterface $configFactory, Accounts $accounts, Origins $origins, StateInterface $state, KeyValueExpirableFactoryInterface $keyValueExpirable, EntityTypeManagerInterface $entityTypeManager, Sessions $sessions, AccountProxyInterface $currentUser, RequestStack $requestStack, LoggerInterface $logger) {
     $this->configFactory = $configFactory;
     $this->accounts = $accounts;
     $this->origins = $origins;
@@ -125,7 +117,6 @@ final class Disconnect {
     $this->currentUser = $currentUser;
     $this->requestStack = $requestStack;
     $this->logger = $logger;
-    $this->accountCancellation = $accountCancellation;
   }
 
   /**
@@ -250,11 +241,6 @@ final class Disconnect {
    */
   public function queueDelete(array $uids): void {
     foreach ($uids as $uid) {
-      if ($this->accountCancellation !== NULL && method_exists($this->accountCancellation, 'cancel')) {
-        $this->accountCancellation->cancel([], $uid, 'user_cancel_reassign');
-        continue;
-      }
-      // @phpstan-ignore function.deprecated (Drupal 11.0 to 11.4 have no AccountCancellation.)
       user_cancel([], $uid, 'user_cancel_reassign');
     }
   }
