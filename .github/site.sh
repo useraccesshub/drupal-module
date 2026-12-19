@@ -24,6 +24,7 @@ case "$core" in
     composer config --no-plugins allow-plugins true
     composer config --no-plugins platform.php "$php"
     composer config --no-plugins audit.block-insecure false
+    composer config --no-plugins policy.advisories.block false
     composer remove --no-update --no-plugins drupal/core-composer-scaffold drupal/core-project-message drupal/core-vendor-hardening
     composer require --no-update "composer/installers:^1.12" "drupal/core-recommended:$core"
     ;;
@@ -33,6 +34,9 @@ case "$core" in
     composer config --no-plugins allow-plugins true
     composer config --no-plugins platform.php "$php"
     composer config --no-plugins audit.block-insecure false
+    composer config --no-plugins policy.advisories.block false
+    # The recipe allows any later core of its major version: pin it.
+    composer require --no-update "drupal/core-recommended:$core" "drupal/core-composer-scaffold:$core" "drupal/core-project-message:$core"
     ;;
 esac
 composer require --no-update --dev "drupal/core-dev:$core" "$@"

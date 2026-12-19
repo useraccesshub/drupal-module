@@ -56,7 +56,7 @@ jobs:
       # As the uah-d100 test site.
       - name: Drupal 10.0
         run: |
-          module/.github/site.sh 10.0.11 8.1.33 'drupal/coder:^8.3' 'phpstan/phpstan:^1.12' 'mglaman/phpstan-drupal:^1.3' \
+          module/.github/site.sh 10.0.11 8.1.33 'drush/drush:^12.5' 'drupal/coder:^8.3' 'phpstan/phpstan:^1.12' 'mglaman/phpstan-drupal:^1.3' \
             'phpstan/extension-installer:^1.4' 'phpstan/phpstan-deprecation-rules:^1.2'
           mkdir -p drupal/web/modules/custom
           cp -r module drupal/web/modules/custom/useraccesshub
