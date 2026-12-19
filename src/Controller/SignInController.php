@@ -141,7 +141,7 @@ final class SignInController extends ControllerBase {
   private function refused(SignInRefused $e): RedirectResponse {
     $this->messages->error($this->t("You weren't logged in. @reason", ['@reason' => $e->getMessage()]));
     $this->logger->notice('Login through User Access Hub refused (@reason).', ['@reason' => $e->reason]);
-    return new LocalRedirectResponse(Url::fromRoute('user.login')->toString());
+    return new LocalRedirectResponse(Url::fromRoute('user.login')->toString(TRUE)->getGeneratedUrl());
   }
 
   /**
