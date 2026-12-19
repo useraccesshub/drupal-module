@@ -116,7 +116,13 @@ jobs:
         run: php -d sendmail_path=/bin/true -S 127.0.0.1:8888 > "$RUNNER_TEMP/server.log" 2>&1 &
       - name: SimpleTest
         working-directory: drupal
-        run: php scripts/run-tests.sh --php "$(command -v php)" --url http://127.0.0.1:8888 --color --directory sites/all/modules/useraccesshub
+        run: |
+          set -o pipefail
+          php scripts/run-tests.sh --php "$(command -v php)" --url http://127.0.0.1:8888 --verbose --directory sites/all/modules/useraccesshub > "$RUNNER_TEMP/tests.log" 2>&1 || status=$?
+          grep -E 'passes' "$RUNNER_TEMP/tests.log"
+          # Each failed assertion, with its line and message.
+          grep -E -A4 '^(Fail|Exception) ' "$RUNNER_TEMP/tests.log" || true
+          exit "${status:-0}"
       - name: Web server log
         if: failure()
         run: tail -n 100 "$RUNNER_TEMP/server.log" || true
