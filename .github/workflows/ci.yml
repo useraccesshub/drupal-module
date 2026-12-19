@@ -100,19 +100,20 @@ jobs:
           mkdir -p drupal/sites/all/modules
           cp -r module drupal/sites/all/modules/useraccesshub
       # Drush 8's phar checks for PHP 7.1+ on start, but Drush 8 runs on 7.0.
+      # The runner has no mail server: installing sends the admin an email.
       - name: Install
         working-directory: drupal
         env:
           BOX_REQUIREMENT_CHECKER: '0'
         run: |
-          php ../drush.phar site-install testing --db-url=mysql://db:db@127.0.0.1:3306/db --account-pass=admin -y
+          php -d sendmail_path=/bin/true ../drush.phar site-install testing --db-url=mysql://db:db@127.0.0.1:3306/db --account-pass=admin -y
           php ../drush.phar vset clean_url 1
           php ../drush.phar en simpletest -y
       # PHP's server sends paths that aren't files to index.php, which reads
       # the clean URL from REQUEST_URI.
       - name: Web server
         working-directory: drupal
-        run: php -S 127.0.0.1:8888 > "$RUNNER_TEMP/server.log" 2>&1 &
+        run: php -d sendmail_path=/bin/true -S 127.0.0.1:8888 > "$RUNNER_TEMP/server.log" 2>&1 &
       - name: SimpleTest
         working-directory: drupal
         run: php scripts/run-tests.sh --php "$(command -v php)" --url http://127.0.0.1:8888 --color --directory sites/all/modules/useraccesshub
