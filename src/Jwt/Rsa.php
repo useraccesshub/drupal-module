@@ -12,7 +12,7 @@ final class Rsa {
   /**
    * The smallest modulus accepted, in bits.
    */
-  public const MIN_BITS = 2048;
+  const MIN_BITS = 2048;
 
   /**
    * A PEM public key from a JWK's n and e.

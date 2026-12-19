@@ -107,22 +107,22 @@ final class Connector {
   /**
    * How long a started connection can be finished, in seconds.
    */
-  public const LIFETIME = 3600;
+  const LIFETIME = 3600;
 
   /**
    * Started connections, by state.
    */
-  public const COLLECTION = 'useraccesshub.connect';
+  const COLLECTION = 'useraccesshub.connect';
 
   /**
    * State key: the connection waiting for approval, for the Connection tab.
    */
-  public const STATE_PENDING = 'useraccesshub.connect_pending';
+  const STATE_PENDING = 'useraccesshub.connect_pending';
 
   /**
    * State key: what the exchange returned (hub page, environment, group).
    */
-  public const STATE_CONNECTED = 'useraccesshub.connected';
+  const STATE_CONNECTED = 'useraccesshub.connected';
 
   public function __construct(Connection $connection, ConfigFactoryInterface $configFactory, KeyValueExpirableFactoryInterface $keyValue, StateInterface $state, ClientInterface $httpClient, ModuleExtensionList $moduleList, TimeInterface $time, LoggerInterface $logger, Origins $origins, ManagedRoles $managedRoles) {
     $this->connection = $connection;
@@ -212,7 +212,7 @@ final class Connector {
    *
    * @phpstan-impure
    */
-  public function pending(string $origin): ?array {
+  public function pending(string $origin) {
     $pending = $this->state->get(self::STATE_PENDING);
     if (!is_array($pending) || !isset($pending['state'], $pending['url'], $pending['expires'])
       || ($pending['origin'] ?? NULL) !== $origin
@@ -226,7 +226,7 @@ final class Connector {
   /**
    * Throws away the request waiting for approval, as Start again does.
    */
-  public function discardPending(): void {
+  public function discardPending() {
     $pending = $this->state->get(self::STATE_PENDING);
     if (is_array($pending) && is_string($pending['state'] ?? NULL)) {
       $this->keyValue->get(self::COLLECTION)->delete($pending['state']);

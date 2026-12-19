@@ -14,6 +14,7 @@ use Drupal\useraccesshub\Connect\Connector;
 use Drupal\useraccesshub\Form\DisconnectForm;
 use Drupal\user\Entity\Role;
 use Drupal\user\UserInterface;
+use Psr\Log\AbstractLogger;
 
 /**
  * Disconnecting, and what happens to the linked accounts.
@@ -194,9 +195,49 @@ final class DisconnectTest extends KernelTestBase {
     useraccesshub_form_system_modules_uninstall_confirm_form_alter($other, new FormState());
     $this->assertArrayNotHasKey('useraccesshub', $other);
 
+    $logged = new \ArrayObject();
+    $this->container->get('logger.factory')->addLogger(new class($logged) extends AbstractLogger {
+
+      /**
+       * The messages logged.
+       *
+       * @var \ArrayObject<int, string>
+       */
+      private $logged;
+
+      /**
+       * Collects into the given list.
+       *
+       * @param \ArrayObject<int, string> $logged
+       *   The list.
+       */
+      public function __construct(\ArrayObject $logged) {
+        $this->logged = $logged;
+      }
+
+      /**
+       * {@inheritdoc}
+       *
+       * @param mixed $level
+       *   The level.
+       * @param string|\Stringable $message
+       *   The message.
+       * @param array<mixed> $context
+       *   The placeholders.
+       */
+      public function log($level, $message, array $context = []): void {
+        $this->logged->append((string) $message);
+      }
+
+    });
     $this->container->get('module_installer')->uninstall(['useraccesshub']);
-    $warnings = $this->container->get('messenger')->messagesByType('warning');
-    $this->assertStringContainsString('The 4 accounts linked to User Access Hub were kept', (string) $warnings[0]);
+    $this->assertStringContainsString('The 4 accounts linked to User Access Hub were kept', implode("\n", $logged->getArrayCopy()));
+    // Drupal 8 rebuilds the session with the container after uninstalling,
+    // so a kernel test loses the message (a browser's session keeps it).
+    if (version_compare(\Drupal::VERSION, '9.0', '>=')) {
+      $warnings = $this->container->get('messenger')->messagesByType('warning');
+      $this->assertStringContainsString('The 4 accounts linked to User Access Hub were kept', (string) $warnings[0]);
+    }
     $this->assertTrue($this->load()['alex']->isActive());
   }
 

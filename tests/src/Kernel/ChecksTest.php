@@ -218,7 +218,7 @@ final class ChecksTest extends KernelTestBase {
       $this->container->get('state'),
       $this->clock,
       $this->container->get('date.formatter'),
-      $this->container->get('string_translation'),
+      $this->container->get('string_translation')
     );
   }
 

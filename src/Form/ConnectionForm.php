@@ -78,7 +78,7 @@ final class ConnectionForm extends FormBase {
       $container->get('useraccesshub.connector'),
       $container->get('useraccesshub.checks'),
       $container->get('state'),
-      $container->get('date.formatter'),
+      $container->get('date.formatter')
     );
   }
 
@@ -381,7 +381,7 @@ final class ConnectionForm extends FormBase {
    */
   private function table(array $rows): array {
     $table = ['#type' => 'table', '#attributes' => ['class' => ['useraccesshub-details']]];
-    foreach ($rows as $key => [$label, $value]) {
+    foreach ($rows as $key => list($label, $value)) {
       $table[$key]['label'] = ['#markup' => (string) $label, '#wrapper_attributes' => ['header' => TRUE]];
       $table[$key]['value'] = is_array($value) ? $value['data'] : ['#markup' => (string) $value];
     }
@@ -393,7 +393,7 @@ final class ConnectionForm extends FormBase {
    *
    * @phpstan-param array<string, mixed> $form
    */
-  public function submitForm(array &$form, FormStateInterface $form_state): void {
+  public function submitForm(array &$form, FormStateInterface $form_state) {
     $url = $this->connector->start($this->currentUser(), $this->getRequest());
     $form_state->setResponse(new TrustedRedirectResponse($url));
   }
@@ -406,7 +406,7 @@ final class ConnectionForm extends FormBase {
    * @param \Drupal\Core\Form\FormStateInterface $form_state
    *   The form state.
    */
-  public function runChecks(array &$form, FormStateInterface $form_state): void {
+  public function runChecks(array &$form, FormStateInterface $form_state) {
     $this->checks->run();
     $worst = Checks::worst($this->checks->results());
     switch ($worst) {

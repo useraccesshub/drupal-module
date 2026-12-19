@@ -39,22 +39,22 @@ final class Connection {
   /**
    * The production hub's API: its issuer.
    */
-  public const PRODUCTION_HUB = 'https://api.useraccesshub.com';
+  const PRODUCTION_HUB = 'https://api.useraccesshub.com';
 
   /**
    * The production hub's public key set.
    */
-  public const PRODUCTION_KEYS = 'https://keys.useraccesshub.com/v1/keys.json';
+  const PRODUCTION_KEYS = 'https://keys.useraccesshub.com/v1/keys.json';
 
   /**
    * The production hub's website, where people approve a connection.
    */
-  public const PRODUCTION_WWW = 'https://www.useraccesshub.com';
+  const PRODUCTION_WWW = 'https://www.useraccesshub.com';
 
   /**
    * What a site ID looks like.
    */
-  public const SITE_ID_PATTERN = '/^uahs_[0-9A-Za-z]{26}$/';
+  const SITE_ID_PATTERN = '/^uahs_[0-9A-Za-z]{26}$/';
 
   /**
    * Builds the service.
@@ -85,8 +85,11 @@ final class Connection {
 
   /**
    * The site ID, or NULL when the site isn't connected.
+   *
+   * @return string|null
+   *   The site's ID, or NULL if it isn't connected.
    */
-  public function siteId(): ?string {
+  public function siteId() {
     $id = $this->config('site_id');
     return preg_match(self::SITE_ID_PATTERN, $id) ? $id : NULL;
   }

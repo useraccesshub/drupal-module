@@ -17,7 +17,7 @@ use Drupal\user\Entity\Role;
 /**
  * Implements hook_requirements().
  *
- * For every core on this line (Drupal 9 and 10).
+ * For every core on this line (Drupal 8.8 to 9).
  *
  * @phpstan-return array<string, array<string, mixed>>
  */
@@ -91,7 +91,7 @@ function useraccesshub_schema(): array {
 /**
  * Implements hook_uninstall().
  */
-function useraccesshub_uninstall(): void {
+function useraccesshub_uninstall() {
   // Uninstalling always disconnects. The confirmation form asked what
   // happens to the linked accounts and has already done it; drush
   // pm:uninstall can't ask, so they're kept as normal accounts. (The table

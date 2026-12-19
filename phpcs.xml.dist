@@ -8,6 +8,13 @@
   <arg name="report-width" value="120"/>
   <rule ref="Drupal"/>
   <rule ref="DrupalPractice"/>
+  <!-- PHP 7.0, this line's lowest, has no [] destructuring or ?Type. -->
+  <rule ref="SlevomatCodingStandard.PHP.ShortList.LongListUsed">
+    <exclude-pattern>*/src/*</exclude-pattern>
+  </rule>
+  <rule ref="SlevomatCodingStandard.TypeHints.NullableTypeForNullDefaultValue.NullabilityTypeMissing">
+    <exclude-pattern>*/src/*</exclude-pattern>
+  </rule>
   <rule ref="Drupal.Files.TxtFileLineLength.TooLong">
     <exclude-pattern>*.md</exclude-pattern>
   </rule>

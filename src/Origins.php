@@ -37,19 +37,19 @@ final class Origins {
   /**
    * State key: the registered origins.
    */
-  public const STATE = 'useraccesshub.origins';
+  const STATE = 'useraccesshub.origins';
 
   /**
    * The most origins kept; the oldest are dropped.
    */
-  public const MAX = 50;
+  const MAX = 50;
 
   /**
    * The cache tag of anything that depends on the registered origins.
    */
-  public const CACHE_TAG = 'useraccesshub_origins';
+  const CACHE_TAG = 'useraccesshub_origins';
 
-  public function __construct(StateInterface $state, ?CacheTagsInvalidatorInterface $invalidator = NULL) {
+  public function __construct(StateInterface $state, CacheTagsInvalidatorInterface $invalidator = NULL) {
     $this->state = $state;
     $this->invalidator = $invalidator;
   }
@@ -66,7 +66,7 @@ final class Origins {
   /**
    * Records a registered origin.
    */
-  public function add(string $origin): void {
+  public function add(string $origin) {
     $origin = strtolower($origin);
     $origins = $this->all();
     if (in_array($origin, $origins, TRUE)) {
@@ -82,7 +82,7 @@ final class Origins {
   /**
    * Forgets every origin, as when disconnecting.
    */
-  public function clear(): void {
+  public function clear() {
     $this->state->delete(self::STATE);
     if ($this->invalidator !== NULL) {
       $this->invalidator->invalidateTags([self::CACHE_TAG]);

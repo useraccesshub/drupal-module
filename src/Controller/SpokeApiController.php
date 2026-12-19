@@ -80,12 +80,12 @@ final class SpokeApiController extends ControllerBase {
   /**
    * The largest body accepted, in bytes.
    */
-  public const MAX_BYTES = 262144;
+  const MAX_BYTES = 262144;
 
   /**
    * The most changes one notification may carry.
    */
-  public const MAX_CHANGES = 1000;
+  const MAX_CHANGES = 1000;
 
   public function __construct(TokenVerifier $verifier, Connection $connection, ManagedRoles $managedRoles, Checks $checks, Accounts $accounts, Packages $packages, LoggerInterface $logger) {
     $this->verifier = $verifier;
@@ -110,7 +110,7 @@ final class SpokeApiController extends ControllerBase {
       $container->get('useraccesshub.checks'),
       $container->get('useraccesshub.accounts'),
       $container->get('useraccesshub.packages'),
-      $container->get('logger.channel.useraccesshub'),
+      $container->get('logger.channel.useraccesshub')
     );
   }
 
@@ -205,10 +205,9 @@ final class SpokeApiController extends ControllerBase {
       ]);
       return $this->error(401, 'invalid_token', $e->reason);
     }
-    try {
-      $body = json_decode((string) $request->getContent(), TRUE, 32, JSON_THROW_ON_ERROR);
-    }
-    catch (\JsonException $exception) {
+    // json_last_error(): JSON_THROW_ON_ERROR is PHP 7.3.
+    $body = json_decode((string) $request->getContent(), TRUE, 32);
+    if (json_last_error() !== JSON_ERROR_NONE) {
       return $this->error(400, 'invalid_body', 'The body isn\'t JSON.');
     }
     if (!is_array($body)) {

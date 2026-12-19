@@ -28,7 +28,7 @@ final class SettingsLog implements EventSubscriberInterface {
   /**
    * The settings logged, with their names.
    */
-  private const KEYS = [
+  const KEYS = [
     'roles' => 'Managed roles',
     'session_lifetime' => 'Longest login session (seconds)',
     'redirect' => 'After logging in, go to',
@@ -50,7 +50,7 @@ final class SettingsLog implements EventSubscriberInterface {
   /**
    * Logs each changed setting.
    */
-  public function onSave(ConfigCrudEvent $event): void {
+  public function onSave(ConfigCrudEvent $event) {
     $config = $event->getConfig();
     // Not when the settings are first created, on install.
     if ($config->getName() !== 'useraccesshub.settings' || $config->getOriginal() === []) {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\useraccesshub\Plugin\views\filter;
 
 use Drupal\Core\Database\Connection;
+use Drupal\Core\Database\Query\Condition;
 use Drupal\Core\Database\Query\SelectInterface;
 use Drupal\views\Plugin\views\filter\InOperator;
 use Drupal\useraccesshub\Accounts;
@@ -73,7 +74,7 @@ final class HubStatus extends InOperator {
   /**
    * {@inheritdoc}
    */
-  public function query(): void {
+  public function query() {
     $values = array_intersect(array_map('strval', (array) $this->value), array_keys($this->getValueOptions()));
     if ($values === []) {
       return;
@@ -84,12 +85,13 @@ final class HubStatus extends InOperator {
     $field = "$this->tableAlias.uid";
     // The database service, as Sql::getConnection() (from Drupal 9.1) gives.
     $database = $this->database;
-    $or = $database->condition('OR');
+    // Connection::condition() arrived in Drupal 8.9.
+    $or = method_exists($database, 'condition') ? $database->condition('OR') : new Condition('OR');
     // Per status: blocked by the hub (or NULL for any link), and whether
     // the account is or isn't among those links.
     $conditions = ['linked' => [FALSE, 'IN'], 'blocked' => [TRUE, 'IN'], 'not_linked' => [NULL, 'NOT IN']];
     foreach ($values as $value) {
-      [$blocked, $operator] = $conditions[$value];
+      list($blocked, $operator) = $conditions[$value];
       $or->condition($field, $this->links($database, $blocked), $operator);
     }
     // Sql::addWhere() takes a condition object, as core's search filter
@@ -100,8 +102,16 @@ final class HubStatus extends InOperator {
 
   /**
    * The linked uids: blocked by the hub, not, or all.
+   *
+   * @param \Drupal\Core\Database\Connection $database
+   *   The database.
+   * @param bool|null $blocked
+   *   Whether blocked by the hub; NULL for every link.
+   *
+   * @return \Drupal\Core\Database\Query\SelectInterface
+   *   The query for the uids.
    */
-  private function links(Connection $database, ?bool $blocked): SelectInterface {
+  private function links(Connection $database, $blocked): SelectInterface {
     $alias = 'useraccesshub_' . ($blocked === NULL ? 'all' : ($blocked ? 'blocked' : 'linked'));
     $select = $database->select(Accounts::TABLE, $alias)->fields($alias, ['uid']);
     if ($blocked !== NULL) {

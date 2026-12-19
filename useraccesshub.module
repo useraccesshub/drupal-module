@@ -13,7 +13,6 @@ use Drupal\Core\Routing\RouteMatchInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\useraccesshub\Form\DisconnectForm;
 use Drupal\useraccesshub\SignIn;
-use Drupal\user\AccountCancellation;
 use Drupal\user\RoleInterface;
 use Drupal\user\UserInterface;
 use Drupal\views\ViewExecutable;
@@ -23,7 +22,7 @@ use Drupal\views\ViewExecutable;
  *
  * @phpstan-return array<string, mixed>|null
  */
-function useraccesshub_help(string $route_name, RouteMatchInterface $route_match): ?array {
+function useraccesshub_help(string $route_name, RouteMatchInterface $route_match) {
   if ($route_name !== 'help.page.useraccesshub') {
     return NULL;
   }
@@ -37,7 +36,7 @@ function useraccesshub_help(string $route_name, RouteMatchInterface $route_match
  *
  * Runs the connection's checks at most once an hour.
  */
-function useraccesshub_cron(): void {
+function useraccesshub_cron() {
   \Drupal::service('useraccesshub.checks')->cron();
 }
 
@@ -46,7 +45,7 @@ function useraccesshub_cron(): void {
  *
  * A deleted role leaves the managed list.
  */
-function useraccesshub_user_role_delete(RoleInterface $role): void {
+function useraccesshub_user_role_delete(RoleInterface $role) {
   $config = \Drupal::configFactory()->getEditable('useraccesshub.settings');
   $roles = $config->get('roles');
   if (is_array($roles) && in_array($role->id(), $roles, TRUE)) {
@@ -57,7 +56,7 @@ function useraccesshub_user_role_delete(RoleInterface $role): void {
 /**
  * Implements hook_ENTITY_TYPE_delete() for user.
  */
-function useraccesshub_user_delete(UserInterface $account): void {
+function useraccesshub_user_delete(UserInterface $account) {
   \Drupal::service('useraccesshub.accounts')->unlink((int) $account->id());
 }
 
@@ -68,7 +67,7 @@ function useraccesshub_user_delete(UserInterface $account): void {
  *
  * @phpstan-param array<mixed> $form
  */
-function useraccesshub_form_user_login_form_alter(array &$form, FormStateInterface $form_state): void {
+function useraccesshub_form_user_login_form_alter(array &$form, FormStateInterface $form_state) {
   array_unshift($form['#validate'], 'useraccesshub_user_login_validate');
   \Drupal::service('useraccesshub.user_forms')->loginForm($form);
 }
@@ -78,7 +77,7 @@ function useraccesshub_form_user_login_form_alter(array &$form, FormStateInterfa
  *
  * @phpstan-param array<mixed> $form
  */
-function useraccesshub_form_user_form_alter(array &$form, FormStateInterface $form_state): void {
+function useraccesshub_form_user_form_alter(array &$form, FormStateInterface $form_state) {
   $object = $form_state->getFormObject();
   if ($object instanceof EntityFormInterface && $object->getEntity() instanceof UserInterface) {
     \Drupal::service('useraccesshub.user_forms')->accountForm($form, $object->getEntity());
@@ -93,7 +92,7 @@ function useraccesshub_form_user_form_alter(array &$form, FormStateInterface $fo
  * @param \Drupal\Core\Form\FormStateInterface $form_state
  *   The form state.
  */
-function useraccesshub_user_login_validate(array &$form, FormStateInterface $form_state): void {
+function useraccesshub_user_login_validate(array &$form, FormStateInterface $form_state) {
   $name = trim((string) $form_state->getValue('name'));
   if ($name === '') {
     return;
@@ -117,7 +116,7 @@ function useraccesshub_user_login_validate(array &$form, FormStateInterface $for
  *
  * @phpstan-param array<string, mixed> $message
  */
-function useraccesshub_mail_alter(array &$message): void {
+function useraccesshub_mail_alter(array &$message) {
   if (!in_array($message['id'] ?? '', ['user_password_reset', 'user_status_activated'], TRUE)) {
     return;
   }
@@ -138,7 +137,7 @@ function useraccesshub_mail_alter(array &$message): void {
  * way to get one, since reset emails aren't sent to linked accounts) is
  * break-glass: allowed for an hour by the session guard, and logged.
  */
-function useraccesshub_user_login(UserInterface $account): void {
+function useraccesshub_user_login(UserInterface $account) {
   $route = \Drupal::routeMatch()->getRouteName();
   if (!in_array($route, ['user.reset', 'user.reset.login'], TRUE)) {
     return;
@@ -160,7 +159,7 @@ function useraccesshub_user_login(UserInterface $account): void {
  *
  * @phpstan-param array<string, mixed> $data
  */
-function useraccesshub_views_data_alter(array &$data): void {
+function useraccesshub_views_data_alter(array &$data) {
   $data['users_field_data']['useraccesshub_status'] = [
     'title' => new TranslatableMarkup('User Access Hub'),
     'help' => new TranslatableMarkup('Whether the account is linked to User Access Hub, or blocked by it.'),
@@ -177,7 +176,7 @@ function useraccesshub_views_data_alter(array &$data): void {
  *
  * @phpstan-param array<int, mixed> $args
  */
-function useraccesshub_views_pre_view(ViewExecutable $view, string $display_id, array &$args): void {
+function useraccesshub_views_pre_view(ViewExecutable $view, string $display_id, array &$args) {
   if ($view->id() !== 'user_admin_people' || $display_id !== 'page_1') {
     return;
   }
@@ -207,7 +206,7 @@ function useraccesshub_views_pre_view(ViewExecutable $view, string $display_id, 
  *
  * @phpstan-param array<mixed> $form
  */
-function useraccesshub_form_system_modules_uninstall_confirm_form_alter(array &$form, FormStateInterface $form_state): void {
+function useraccesshub_form_system_modules_uninstall_confirm_form_alter(array &$form, FormStateInterface $form_state) {
   $modules = \Drupal::keyValueExpirable('modules_uninstall')->get((string) \Drupal::currentUser()->id());
   if (!is_array($modules) || !in_array('useraccesshub', $modules, TRUE)) {
     return;
@@ -237,7 +236,7 @@ function useraccesshub_form_system_modules_uninstall_confirm_form_alter(array &$
  *
  * @phpstan-param array<mixed> $form
  */
-function useraccesshub_uninstall_confirm_submit(array &$form, FormStateInterface $form_state): void {
+function useraccesshub_uninstall_confirm_submit(array &$form, FormStateInterface $form_state) {
   $choice = (string) ($form_state->getValue('useraccesshub_accounts') ?? 'keep');
   $form_state->set('useraccesshub_delete', \Drupal::service('useraccesshub.disconnect')->disconnect($choice));
 }
@@ -249,15 +248,9 @@ function useraccesshub_uninstall_confirm_submit(array &$form, FormStateInterface
  *
  * @phpstan-param array<mixed> $form
  */
-function useraccesshub_uninstall_confirm_delete(array &$form, FormStateInterface $form_state): void {
+function useraccesshub_uninstall_confirm_delete(array &$form, FormStateInterface $form_state) {
   $uids = $form_state->get('useraccesshub_delete');
   foreach (is_array($uids) ? $uids : [] as $uid) {
-    // AccountCancellation replaces user_cancel() from Drupal 11.5.
-    if (class_exists(AccountCancellation::class) && \Drupal::hasService(AccountCancellation::class)) {
-      \Drupal::service(AccountCancellation::class)->cancel([], (int) $uid, 'user_cancel_reassign');
-      continue;
-    }
-    // @phpstan-ignore function.deprecated (Drupal 11.0 to 11.4 have no AccountCancellation.)
     user_cancel([], (int) $uid, 'user_cancel_reassign');
   }
 }

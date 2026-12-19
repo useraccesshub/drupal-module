@@ -342,7 +342,7 @@ final class ConnectorTest extends KernelTestBase {
       $this->clock,
       new NullLogger(),
       $this->container->get('useraccesshub.origins'),
-      $this->container->get('useraccesshub.managed_roles'),
+      $this->container->get('useraccesshub.managed_roles')
     );
   }
 

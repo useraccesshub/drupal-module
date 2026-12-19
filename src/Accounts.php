@@ -69,7 +69,7 @@ final class Accounts {
   /**
    * The link table.
    */
-  public const TABLE = 'useraccesshub_account';
+  const TABLE = 'useraccesshub_account';
 
   public function __construct(Database $database, EntityTypeManagerInterface $entityTypeManager, ManagedRoles $managedRoles, Sessions $sessions, TimeInterface $time, LoggerInterface $logger) {
     $this->database = $database;
@@ -174,8 +174,11 @@ final class Accounts {
 
   /**
    * The account linked to a hub user, if any.
+   *
+   * @return \Drupal\user\UserInterface|null
+   *   The account, or NULL if none is linked.
    */
-  public function find(string $sub): ?UserInterface {
+  public function find(string $sub) {
     $result = $this->database->select(self::TABLE, 'a')->fields('a', ['uid'])
       ->condition('sub', $sub)->execute();
     $uid = $result ? $result->fetchField() : NULL;
@@ -188,8 +191,11 @@ final class Accounts {
 
   /**
    * The hub user an account is linked to, if any.
+   *
+   * @return string|null
+   *   The hub user's ID, or NULL if the account isn't linked.
    */
-  public function sub(int $uid): ?string {
+  public function sub(int $uid) {
     $link = $this->link($uid);
     return $link === NULL ? NULL : $link['sub'];
   }
@@ -200,7 +206,7 @@ final class Accounts {
    * @return array{sub: string, linked: int, blocked: bool}|null
    *   NULL when the account isn't linked.
    */
-  public function details(int $uid): ?array {
+  public function details(int $uid) {
     $link = $this->link($uid);
     return $link === NULL ? NULL : ['sub' => $link['sub'], 'linked' => $link['linked'], 'blocked' => $link['blocked']];
   }
@@ -230,14 +236,14 @@ final class Accounts {
   /**
    * Removes every link, as when disconnecting.
    */
-  public function unlinkAll(): void {
+  public function unlinkAll() {
     $this->database->delete(self::TABLE)->execute();
   }
 
   /**
    * Removes an account's link, as when the account is deleted.
    */
-  public function unlink(int $uid): void {
+  public function unlink(int $uid) {
     $this->database->delete(self::TABLE)->condition('uid', $uid)->execute();
   }
 
@@ -247,7 +253,7 @@ final class Accounts {
    * @return array{uid: int, sub: string, version: int, blocked: bool, linked: int}|null
    *   The link.
    */
-  private function link(int $uid): ?array {
+  private function link(int $uid) {
     $result = $this->database->select(self::TABLE, 'a')
       ->fields('a', ['uid', 'sub', 'version', 'blocked', 'linked'])
       ->condition('uid', $uid)->execute();
@@ -266,8 +272,11 @@ final class Accounts {
 
   /**
    * Converts the unlinked account with this email, if there is one.
+   *
+   * @return \Drupal\user\UserInterface|null
+   *   The account, or NULL if it could not be linked.
    */
-  private function convert(string $sub, string $email): ?UserInterface {
+  private function convert(string $sub, string $email) {
     $found = $this->entityTypeManager->getStorage('user')->loadByProperties(['mail' => $email]);
     $account = reset($found);
     if (!$account instanceof UserInterface || $account->isAnonymous()) {
@@ -344,7 +353,7 @@ final class Accounts {
   /**
    * Records the change version applied and whether the hub blocked.
    */
-  private function record(int $uid, int $version, bool $blocked): void {
+  private function record(int $uid, int $version, bool $blocked) {
     $this->database->update(self::TABLE)
       ->fields(['version' => $version, 'blocked' => (int) $blocked])
       ->condition('uid', $uid)->execute();
@@ -353,7 +362,7 @@ final class Accounts {
   /**
    * Refreshes email and name from the hub, where nothing else has them.
    */
-  private function refresh(UserInterface $account, string $email, string $name): void {
+  private function refresh(UserInterface $account, string $email, string $name) {
     $storage = $this->entityTypeManager->getStorage('user');
     if (mb_strtolower((string) $account->getEmail()) !== mb_strtolower($email)) {
       $taken = $storage->getQuery()->accessCheck(FALSE)->condition('mail', $email)->condition('uid', $account->id(), '<>')->count()->execute();
@@ -385,7 +394,7 @@ final class Accounts {
    * @param array<mixed> $roles
    *   The roles the hub gives; any that isn't managed is dropped.
    */
-  private function setRoles(UserInterface $account, array $roles): void {
+  private function setRoles(UserInterface $account, array $roles) {
     $given = $this->managedRoles->filter($roles);
     foreach ($this->managedRoles->ids() as $role) {
       if (in_array($role, $given, TRUE)) {
@@ -400,7 +409,7 @@ final class Accounts {
   /**
    * Blocks an account the hub removed, and ends its sessions.
    */
-  private function block(UserInterface $account): void {
+  private function block(UserInterface $account) {
     if ($account->isActive()) {
       $account->block();
       $account->save();

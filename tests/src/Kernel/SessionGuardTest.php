@@ -20,7 +20,7 @@ use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Session\Session;
 use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
-use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\HttpKernel\Event\GetResponseEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 /**
@@ -212,7 +212,7 @@ final class SessionGuardTest extends KernelTestBase {
    * @param bool $session
    *   Whether the account came from the session.
    */
-  private function guard(UserInterface $account, $mark, string $route = 'entity.node.canonical', bool $session = TRUE): RequestEvent {
+  private function guard(UserInterface $account, $mark, string $route = 'entity.node.canonical', bool $session = TRUE): GetResponseEvent {
     $this->container->get('current_user')->setAccount($account);
     $request = Request::create('/node/1');
     $request->attributes->set('_route', $route);
@@ -233,14 +233,14 @@ final class SessionGuardTest extends KernelTestBase {
       ini_set('session.cache_limiter', '');
       session_start();
     }
-    $event = new RequestEvent($this->container->get('http_kernel'), $request, constant(HttpKernelInterface::class . (defined(HttpKernelInterface::class . '::MAIN_REQUEST') ? '::MAIN_REQUEST' : '::MASTER_REQUEST')));
+    $event = new GetResponseEvent($this->container->get('http_kernel'), $request, HttpKernelInterface::MASTER_REQUEST);
     $guard = new SessionGuard(
       $this->container->get('current_user'),
       $this->container->get('useraccesshub.accounts'),
       $this->container->get('config.factory'),
       $this->container->get('useraccesshub.sessions'),
       $this->clock,
-      new NullLogger(),
+      new NullLogger()
     );
     $guard->onRequest($event);
     return $event;

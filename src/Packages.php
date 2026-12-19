@@ -67,7 +67,7 @@ final class Packages {
       'module' => [$this->moduleList, array_keys($this->moduleHandler->getModuleList())],
       'theme' => [$this->themeList, array_keys($this->themeHandler->listInfo())],
     ];
-    foreach ($installed as $type => [$list, $names]) {
+    foreach ($installed as $type => list($list, $names)) {
       $infos = $list->getAllInstalledInfo();
       foreach ($names as $name) {
         $name = (string) $name;

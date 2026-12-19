@@ -98,7 +98,7 @@ final class SignInTest extends KernelTestBase {
       $c->get('keyvalue.expirable'),
       $c->get('config.factory'),
       $this->clock,
-      new NullLogger(),
+      new NullLogger()
     );
   }
 

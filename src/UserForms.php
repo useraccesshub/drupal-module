@@ -82,7 +82,7 @@ final class UserForms {
   /**
    * The mark, a hexagon, drawn in the button's amber.
    */
-  private const MARK = '<svg viewBox="0 0 58 66" width="18" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M29 0 58 16.26v33.48L29 66 0 49.74V16.26ZM29 8.75 8 20.88v24.24l21 12.13 21-12.13V20.88Zm0 6.93 15 8.66v17.32L29 50.32l-15-8.66V24.34Zm0 9.24-7 4.04v8.08l7 4.04 7-4.04v-8.08Z"/></svg>';
+  const MARK = '<svg viewBox="0 0 58 66" width="18" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M29 0 58 16.26v33.48L29 66 0 49.74V16.26ZM29 8.75 8 20.88v24.24l21 12.13 21-12.13V20.88Zm0 6.93 15 8.66v17.32L29 50.32l-15-8.66V24.34Zm0 9.24-7 4.04v8.08l7 4.04 7-4.04v-8.08Z"/></svg>';
 
   public function __construct(Connection $connection, Origins $origins, Accounts $accounts, ManagedRoles $managedRoles, RequestStack $requestStack, RouteMatchInterface $routeMatch, RedirectDestinationInterface $destination, DateFormatterInterface $dateFormatter, TranslationInterface $translation) {
     $this->connection = $connection;
@@ -105,7 +105,7 @@ final class UserForms {
    * @param array<mixed> $form
    *   The user_login_form.
    */
-  public function loginForm(array &$form): void {
+  public function loginForm(array &$form) {
     $cache = (new CacheableMetadata())
       ->addCacheTags(['config:useraccesshub.settings', Origins::CACHE_TAG])
       ->addCacheContexts(['url.site', 'url.path', 'url.query_args:destination', 'url.query_args:useraccesshub']);
@@ -167,7 +167,7 @@ final class UserForms {
    * @param \Drupal\user\UserInterface $account
    *   The account being edited.
    */
-  public function accountForm(array &$form, UserInterface $account): void {
+  public function accountForm(array &$form, UserInterface $account) {
     $details = $account->isNew() ? NULL : $this->accounts->details((int) $account->id());
     if ($details === NULL) {
       return;

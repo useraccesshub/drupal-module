@@ -17,7 +17,7 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\HttpKernel\Event\GetResponseEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
@@ -82,17 +82,17 @@ final class SessionGuard implements EventSubscriberInterface {
   /**
    * How long a break-glass session lasts, in seconds.
    */
-  public const BREAK_GLASS_LIFETIME = 3600;
+  const BREAK_GLASS_LIFETIME = 3600;
 
   /**
    * Routes that log in by one-time link: break-glass is marked there.
    */
-  private const RESET_ROUTES = ['user.reset', 'user.reset.form', 'user.reset.login'];
+  const RESET_ROUTES = ['user.reset', 'user.reset.form', 'user.reset.login'];
 
   /**
    * Routes that start or finish a hub login: a stale session just ends.
    */
-  private const SIGN_IN_ROUTES = ['useraccesshub.sso_start', 'useraccesshub.sso', 'user.logout', 'user.logout.confirm'];
+  const SIGN_IN_ROUTES = ['useraccesshub.sso_start', 'useraccesshub.sso', 'user.logout', 'user.logout.confirm'];
 
   public function __construct(AccountProxyInterface $currentUser, Accounts $accounts, ConfigFactoryInterface $configFactory, Sessions $sessions, TimeInterface $time, LoggerInterface $logger) {
     $this->currentUser = $currentUser;
@@ -114,11 +114,10 @@ final class SessionGuard implements EventSubscriberInterface {
   /**
    * Checks a linked account's session.
    */
-  public function onRequest(RequestEvent $event): void {
-    // isMainRequest() is Symfony 5.3's name; Drupal 9 has Symfony 4.4.
-    // @phpstan-ignore method.notFound
-    $main = method_exists($event, 'isMainRequest') ? $event->isMainRequest() : $event->isMasterRequest();
-    if (!$main || $this->currentUser->isAnonymous()) {
+  public function onRequest(GetResponseEvent $event) {
+    // GetResponseEvent: Drupal 8's Symfony 3.4 has no RequestEvent, and
+    // Drupal 9's passes one (a subclass).
+    if (!$event->isMasterRequest() || $this->currentUser->isAnonymous()) {
       return;
     }
     $uid = (int) $this->currentUser->id();
@@ -163,8 +162,11 @@ final class SessionGuard implements EventSubscriberInterface {
    *
    * @param string $problem
    *   The reason: ended, break_glass or not_hub.
+   *
+   * @return \Drupal\Core\StringTranslation\TranslatableMarkup|null
+   *   The message, or NULL if there's none.
    */
-  public static function message(string $problem): ?TranslatableMarkup {
+  public static function message(string $problem) {
     switch ($problem) {
       case 'ended':
         return new TranslatableMarkup('Your login session ended. Log in with User Access Hub again.');
@@ -187,8 +189,11 @@ final class SessionGuard implements EventSubscriberInterface {
    *   The session's mark from the hub's sign-in or break-glass.
    * @param string $sub
    *   The account's hub user.
+   *
+   * @return string|null
+   *   The problem, or NULL if there's none.
    */
-  private function problem($mark, string $sub): ?string {
+  private function problem($mark, string $sub) {
     $now = $this->time->getCurrentTime();
     if (is_array($mark) && is_int($mark['sso'] ?? NULL) && ($mark['sub'] ?? NULL) === $sub) {
       $lifetime = $this->configFactory->get('useraccesshub.settings')->get('session_lifetime');

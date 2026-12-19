@@ -11,7 +11,7 @@ use Drupal\useraccesshub\Checks;
 /**
  * The module's Status report entries.
  *
- * Useraccesshub_requirements() returns these on Drupal 9 and 10, with the
+ * Useraccesshub_requirements() returns these on Drupal 8.8 to 9, with the
  * REQUIREMENT_* constants for severity.
  */
 final class Requirements {

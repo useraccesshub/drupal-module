@@ -63,17 +63,17 @@ final class TokenVerifier {
   /**
    * Clock leeway, in seconds.
    */
-  public const LEEWAY = 30;
+  const LEEWAY = 30;
 
   /**
    * The longest a hub token may live, in seconds.
    */
-  public const MAX_LIFETIME = 300;
+  const MAX_LIFETIME = 300;
 
   /**
    * Each kind of message's typ.
    */
-  public const TYPES = [
+  const TYPES = [
     'sso' => 'uah-sso+jwt',
     'notify' => 'uah-notify+jwt',
     'verify' => 'uah-verify+jwt',
@@ -84,7 +84,7 @@ final class TokenVerifier {
   /**
    * The key/value collection for seen jtis.
    */
-  public const JTI_COLLECTION = 'useraccesshub.jti';
+  const JTI_COLLECTION = 'useraccesshub.jti';
 
   public function __construct(Connection $connection, KeySet $keySet, KeyValueExpirableFactoryInterface $keyValue, TimeInterface $time, Origins $origins) {
     $this->connection = $connection;
@@ -112,7 +112,7 @@ final class TokenVerifier {
    * @throws \Drupal\useraccesshub\Jwt\InvalidToken
    */
   public function verify(string $jwt, string $type, string $audience, array $expect = []): array {
-    [$header, $claims, $input, $signature] = self::decode($jwt);
+    list($header, $claims, $input, $signature) = self::decode($jwt);
 
     // Exactly RS256: never none, never HMAC with the public key.
     if (($header['alg'] ?? NULL) !== 'RS256') {
@@ -224,12 +224,20 @@ final class TokenVerifier {
     if (count($parts) !== 3) {
       throw new InvalidToken('malformed', 'A JWT has three parts.');
     }
+    $header = $claims = NULL;
+    $signature = '';
     try {
-      $header = json_decode(Base64Url::decode($parts[0]), TRUE, 8, JSON_THROW_ON_ERROR);
-      $claims = json_decode(Base64Url::decode($parts[1]), TRUE, 16, JSON_THROW_ON_ERROR);
+      // json_last_error() after each: JSON_THROW_ON_ERROR is PHP 7.3.
+      $header = json_decode(Base64Url::decode($parts[0]), TRUE, 8);
+      $valid = json_last_error() === JSON_ERROR_NONE;
+      $claims = json_decode(Base64Url::decode($parts[1]), TRUE, 16);
+      $valid = $valid && json_last_error() === JSON_ERROR_NONE;
       $signature = Base64Url::decode($parts[2]);
     }
-    catch (\JsonException | \InvalidArgumentException $exception) {
+    catch (\InvalidArgumentException $exception) {
+      $valid = FALSE;
+    }
+    if (!$valid) {
       throw new InvalidToken('malformed', 'The token isn\'t valid base64url JSON.');
     }
     if (!is_array($header) || !is_array($claims) || $signature === '') {

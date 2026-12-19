@@ -195,7 +195,7 @@ final class KeySetTest extends KernelTestBase {
       $this->container->get('cache.default'),
       $this->container->get('state'),
       $this->clock,
-      new NullLogger(),
+      new NullLogger()
     );
   }
 

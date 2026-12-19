@@ -69,27 +69,27 @@ final class KeySet {
   /**
    * How long a fetched key set is used before it's checked again.
    */
-  public const MAX_AGE = 300;
+  const MAX_AGE = 300;
 
   /**
    * Least time between refetches for an unknown kid, or after a failure.
    */
-  public const REFETCH_INTERVAL = 60;
+  const REFETCH_INTERVAL = 60;
 
   /**
    * The largest key set accepted, in bytes.
    */
-  public const MAX_BYTES = 65536;
+  const MAX_BYTES = 65536;
 
   /**
    * The cache ID.
    */
-  public const CID = 'useraccesshub:keyset';
+  const CID = 'useraccesshub:keyset';
 
   /**
    * The state key for the last forced or failed fetch.
    */
-  public const STATE_RETRY = 'useraccesshub.keyset_retry';
+  const STATE_RETRY = 'useraccesshub.keyset_retry';
 
   public function __construct(Connection $connection, ClientInterface $httpClient, CacheBackendInterface $cache, StateInterface $state, TimeInterface $time, LoggerInterface $logger) {
     $this->connection = $connection;
@@ -108,7 +108,7 @@ final class KeySet {
    *
    * @phpstan-impure
    */
-  public function key(string $kid): ?array {
+  public function key(string $kid) {
     $set = $this->current();
     if (isset($set['keys'][$kid])) {
       return $set['keys'][$kid];
@@ -129,7 +129,7 @@ final class KeySet {
    *   then, the ETag, the last error and how many keys are held; NULL if
    *   no fetch was tried for this URL.
    */
-  public function lastFetch(): ?array {
+  public function lastFetch() {
     $set = $this->stored();
     if ($set === NULL) {
       return NULL;
@@ -176,7 +176,7 @@ final class KeySet {
    * @return array{url: string, fetched: int, date: int|null, etag: string, error: string|null, keys: array<string, array{kty: string, kid: string, alg: string, n: string, e: string}>}|null
    *   The set.
    */
-  private function stored(): ?array {
+  private function stored() {
     $cached = $this->cache->get(self::CID);
     $set = $cached ? $cached->data : NULL;
     if (!is_array($set) || ($set['url'] ?? NULL) !== $this->connection->keysUrl()) {
@@ -207,7 +207,7 @@ final class KeySet {
    * @return array{url: string, fetched: int, date: int|null, etag: string, error: string|null, keys: array<string, array{kty: string, kid: string, alg: string, n: string, e: string}>}
    *   The new set; on failure, the held keys (or none) with the error.
    */
-  private function fetch(?array $held): array {
+  private function fetch($held): array {
     $url = $this->connection->keysUrl();
     $now = $this->time->getCurrentTime();
     $set = $held ?? ['url' => $url, 'fetched' => 0, 'date' => NULL, 'etag' => '', 'error' => NULL, 'keys' => []];
@@ -250,7 +250,15 @@ final class KeySet {
         throw new \UnexpectedValueException("The hub answered $status.");
       }
     }
-    catch (GuzzleException | \UnexpectedValueException | \JsonException $e) {
+    catch (GuzzleException $e) {
+      $this->logger->warning('Could not fetch the hub\'s keys from @url: @error', [
+        '@url' => $url,
+        '@error' => $e->getMessage(),
+      ]);
+      $this->state->set(self::STATE_RETRY, $now);
+      $set = ['error' => $e->getMessage()] + $set;
+    }
+    catch (\UnexpectedValueException $e) {
       $this->logger->warning('Could not fetch the hub\'s keys from @url: @error', [
         '@url' => $url,
         '@error' => $e->getMessage(),
@@ -269,11 +277,14 @@ final class KeySet {
    * @return array<string, array{kty: string, kid: string, alg: string, n: string, e: string}>
    *   The keys.
    *
-   * @throws \JsonException
    * @throws \UnexpectedValueException
    */
   public static function parse(string $json): array {
-    $data = json_decode($json, TRUE, 8, JSON_THROW_ON_ERROR);
+    // json_last_error(): JSON_THROW_ON_ERROR is PHP 7.3.
+    $data = json_decode($json, TRUE, 8);
+    if (json_last_error() !== JSON_ERROR_NONE) {
+      throw new \UnexpectedValueException('The response isn\'t JSON: ' . json_last_error_msg());
+    }
     if (!is_array($data) || !isset($data['keys']) || !is_array($data['keys'])) {
       throw new \UnexpectedValueException('The response isn\'t a key set.');
     }

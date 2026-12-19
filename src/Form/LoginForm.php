@@ -16,12 +16,12 @@ final class LoginForm extends ConfigFormBase {
   /**
    * Longest login session choices, in seconds.
    */
-  public const LIFETIMES = [3600, 14400, 28800, 43200, 86400, 259200, 604800];
+  const LIFETIMES = [3600, 14400, 28800, 43200, 86400, 259200, 604800];
 
   /**
    * After logging in, go to: a path on this site (as the config schema).
    */
-  public const REDIRECT_PATTERN = '#^/(?![/\\\\])[^\\s]*$#';
+  const REDIRECT_PATTERN = '#^/(?![/\\\\])[^\\s]*$#';
 
   /**
    * {@inheritdoc}
@@ -116,7 +116,7 @@ final class LoginForm extends ConfigFormBase {
    *
    * @phpstan-param array<mixed> $form
    */
-  public function validateForm(array &$form, FormStateInterface $form_state): void {
+  public function validateForm(array &$form, FormStateInterface $form_state) {
     if (!in_array((int) $form_state->getValue('session_lifetime'), self::LIFETIMES, TRUE)) {
       $form_state->setErrorByName('session_lifetime', $this->t('Choose one of the session lengths listed.'));
     }
@@ -131,7 +131,7 @@ final class LoginForm extends ConfigFormBase {
    *
    * @phpstan-param array<mixed> $form
    */
-  public function submitForm(array &$form, FormStateInterface $form_state): void {
+  public function submitForm(array &$form, FormStateInterface $form_state) {
     $this->config('useraccesshub.settings')
       ->set('session_lifetime', (int) $form_state->getValue('session_lifetime'))
       ->set('redirect', trim((string) $form_state->getValue('redirect')))

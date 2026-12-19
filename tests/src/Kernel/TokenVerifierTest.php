@@ -322,7 +322,7 @@ final class TokenVerifierTest extends KernelTestBase {
       $keySet,
       $this->container->get('keyvalue.expirable'),
       $this->clock,
-      $this->container->get('useraccesshub.origins'),
+      $this->container->get('useraccesshub.origins')
     );
   }
 

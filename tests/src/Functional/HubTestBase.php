@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Drupal\Tests\useraccesshub\Functional;
 
 use Behat\Mink\Driver\BrowserKitDriver;
-use Symfony\Component\BrowserKit\AbstractBrowser;
 use Drupal\Tests\BrowserTestBase;
 use Drupal\Tests\useraccesshub\Traits\FakeHub;
 use Drupal\user\Entity\Role;
@@ -92,13 +91,18 @@ abstract class HubTestBase extends BrowserTestBase {
 
   /**
    * The test browser.
+   *
+   * DrupalTestBrowser from Drupal 9.1, Goutte's client before it: an
+   * AbstractBrowser on Symfony 4.3 and later, a Client on Symfony 3.4.
+   *
+   * @return \Symfony\Component\BrowserKit\AbstractBrowser|\Symfony\Component\BrowserKit\Client
+   *   The browser.
    */
-  protected function browser(): AbstractBrowser {
+  protected function browser() {
     $driver = $this->getSession()->getDriver();
     $this->assertInstanceOf(BrowserKitDriver::class, $driver);
     $browser = $driver->getClient();
-    // DrupalTestBrowser from Drupal 9.1, Goutte's client before it.
-    $this->assertInstanceOf(AbstractBrowser::class, $browser);
+    $this->assertTrue(method_exists($browser, 'getCookieJar'));
     return $browser;
   }
 

@@ -106,7 +106,7 @@ final class RolesForm extends ConfigFormBase {
    *
    * @phpstan-param array<mixed> $form
    */
-  public function submitForm(array &$form, FormStateInterface $form_state): void {
+  public function submitForm(array &$form, FormStateInterface $form_state) {
     $roles = $form_state->getValue('roles');
     $this->config('useraccesshub.settings')
       ->set('roles', self::toConfig(is_array($roles) ? $roles : []))

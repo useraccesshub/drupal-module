@@ -1,14 +1,19 @@
-# PHPStan for the 3.1 line: level 6, analysed as PHP 7.3, the lowest PHP the
-# line supports. Run it from a Drupal 9 or 10 test site with phpstan/phpstan
-# and mglaman/phpstan-drupal (see local-sites/ in the operations repo).
+# PHPStan for the 3.0 line: level 6, analysed as PHP 7.1, the lowest
+# PHPStan allows. The line supports PHP 7.0, which a lint with PHP 7.0
+# checks; the tests need 7.1, as Drupal 9's PHPUnit wants setUp(): void.
+# Run it from a Drupal 9 test site with phpstan/phpstan and
+# mglaman/phpstan-drupal (see local-sites/ in the operations repo).
 parameters:
   level: 6
-  phpVersion: 70300
+  phpVersion: 70100
   paths:
     - .
   excludePaths:
     - vendor (?)
-  # One code base for Drupal 9.0 to 10: the ignores for APIs deprecated in
+    # Drush 8's functions exist only under Drush 8, which can't be analysed
+    # alongside Drupal 9's Drush.
+    - useraccesshub.drush.inc
+  # One code base for Drupal 8.8 to 9: the ignores for APIs deprecated in
   # later cores don't match on earlier ones.
   reportUnmatchedIgnoredErrors: false
   ignoreErrors:
@@ -16,6 +21,9 @@ parameters:
     # that work on every core.
     - '#^Parameter \#2 \$value of method .*::condition\(\) expects .*, int given\.$#'
     - '#^Parameter \#2 \$message of method .*::setErrorByName\(\) expects string, .*TranslatableMarkup given\.$#'
-    # Analysed as PHP 7.3, PHPStan can't read Symfony 6's PHP 8 CookieJar
-    # (Drupal 10's test browser); the tests run on both.
-    - '#^Call to method expire\(\) on an unknown class Symfony\\Component\\BrowserKit\\CookieJar\.$#'
+    # Drupal 8's Symfony 3.4 has no RequestEvent or AbstractBrowser: these
+    # are what both cores have.
+    - '#deprecated class Symfony\\Component\\(HttpKernel\\Event\\GetResponseEvent|BrowserKit\\Client)#'
+    # PHP 7.0 has no void or nullable return types. The 3.1 line checks the
+    # same functions with theirs; here the nullable ones have @return tags.
+    - '#^(Method|Function) .* has no return type specified\.$#'

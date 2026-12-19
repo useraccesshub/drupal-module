@@ -47,7 +47,7 @@ final class DisconnectForm extends ConfirmFormBase {
   public static function create(ContainerInterface $container) {
     return new static(
       $container->get('useraccesshub.connection'),
-      $container->get('useraccesshub.disconnect'),
+      $container->get('useraccesshub.disconnect')
     );
   }
 
@@ -127,7 +127,7 @@ final class DisconnectForm extends ConfirmFormBase {
    * @param \Drupal\Core\Form\FormStateInterface $form_state
    *   The form state.
    */
-  public function submitForm(array &$form, FormStateInterface $form_state): void {
+  public function submitForm(array &$form, FormStateInterface $form_state) {
     $delete = $this->disconnect->disconnect((string) ($form_state->getValue('useraccesshub_accounts') ?? 'keep'));
     $this->disconnect->queueDelete($delete);
     $this->messenger()->addStatus($this->t('Disconnected from User Access Hub.'));

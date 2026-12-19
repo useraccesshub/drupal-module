@@ -43,10 +43,10 @@ final class UserAccessHubCommands extends DrushCommands {
     $confirm = function (string $text) use ($io): bool {
       return $io->confirm($text, FALSE);
     };
-    $say = function (string $text) use ($io): void {
+    $say = function (string $text) use ($io) {
       $io->text($text);
     };
-    $done = function (string $text) use ($io): void {
+    $done = function (string $text) use ($io) {
       $io->success($text);
     };
     return $this->disconnect->command((string) $options['accounts'], $confirm, $say, $done) ? self::EXIT_SUCCESS : self::EXIT_FAILURE;

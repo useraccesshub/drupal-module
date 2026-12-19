@@ -51,12 +51,12 @@ final class ManagedRoles {
   /**
    * State key: when the hub last read the list.
    */
-  public const STATE_READ = 'useraccesshub.roles_read';
+  const STATE_READ = 'useraccesshub.roles_read';
 
   /**
    * Roles that can't be managed.
    */
-  public const BUILT_IN = [AccountInterface::ANONYMOUS_ROLE, AccountInterface::AUTHENTICATED_ROLE];
+  const BUILT_IN = [AccountInterface::ANONYMOUS_ROLE, AccountInterface::AUTHENTICATED_ROLE];
 
   public function __construct(ConfigFactoryInterface $configFactory, EntityTypeManagerInterface $entityTypeManager, StateInterface $state, TimeInterface $time) {
     $this->configFactory = $configFactory;
@@ -123,7 +123,7 @@ final class ManagedRoles {
       $this->entityTypeManager->getStorage('user_role')->loadMultiple(),
       function (RoleInterface $role) {
           return !in_array($role->id(), self::BUILT_IN, TRUE);
-      },
+      }
     );
     uasort($entities, function (RoleInterface $a, RoleInterface $b) {
         return $a->getWeight() <=> $b->getWeight();
@@ -138,14 +138,17 @@ final class ManagedRoles {
   /**
    * Records that the hub read the list: for the roles endpoint.
    */
-  public function recordRead(): void {
+  public function recordRead() {
     $this->state->set(self::STATE_READ, $this->time->getCurrentTime());
   }
 
   /**
    * When the hub last read the list, if ever.
+   *
+   * @return int|null
+   *   When, or NULL if never.
    */
-  public function lastRead(): ?int {
+  public function lastRead() {
     $read = $this->state->get(self::STATE_READ);
     return is_int($read) ? $read : NULL;
   }

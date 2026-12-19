@@ -69,37 +69,37 @@ final class Checks {
   /**
    * How often cron runs the checks, in seconds.
    */
-  public const INTERVAL = 3600;
+  const INTERVAL = 3600;
 
   /**
    * A clock further out than this, in seconds, fails SSO logins.
    */
-  public const CLOCK_LIMIT = 30;
+  const CLOCK_LIMIT = 30;
 
   /**
    * Warn after this long without a message from the hub, in seconds.
    */
-  public const MESSAGE_LIMIT = 2 * 86400;
+  const MESSAGE_LIMIT = 2 * 86400;
 
   /**
    * State key: when the checks last ran.
    */
-  public const STATE_RAN = 'useraccesshub.checks_ran';
+  const STATE_RAN = 'useraccesshub.checks_ran';
 
   /**
    * State key: the last signed message from the hub, {time, type}.
    */
-  public const STATE_LAST_MESSAGE = 'useraccesshub.last_message';
+  const STATE_LAST_MESSAGE = 'useraccesshub.last_message';
 
   /**
    * State key: when the hub verified each address, origin => time.
    */
-  public const STATE_VERIFIED = 'useraccesshub.verified';
+  const STATE_VERIFIED = 'useraccesshub.verified';
 
   /**
    * Local development hosts, which the hub never contacts (§3).
    */
-  private const LOCAL_HOST = '/^(localhost|127\.0\.0\.1|\[::1\]|.+\.(ddev\.site|lndo\.site|test|localhost))$/';
+  const LOCAL_HOST = '/^(localhost|127\.0\.0\.1|\[::1\]|.+\.(ddev\.site|lndo\.site|test|localhost))$/';
 
   public function __construct(Connection $connection, KeySet $keySet, Origins $origins, StateInterface $state, TimeInterface $time, DateFormatterInterface $dateFormatter, TranslationInterface $translation) {
     $this->connection = $connection;
@@ -114,7 +114,7 @@ final class Checks {
   /**
    * Runs the checks if an hour has passed: for hook_cron().
    */
-  public function cron(): void {
+  public function cron() {
     $ran = $this->state->get(self::STATE_RAN);
     if (!is_int($ran) || $this->time->getCurrentTime() - $ran >= self::INTERVAL) {
       $this->run();
@@ -124,7 +124,7 @@ final class Checks {
   /**
    * Runs the checks now.
    */
-  public function run(): void {
+  public function run() {
     if ($this->connection->isConnected()) {
       $this->keySet->refresh();
     }
@@ -135,8 +135,11 @@ final class Checks {
    * When the checks last ran, if ever.
    *
    * @phpstan-impure
+   *
+   * @return int|null
+   *   When, or NULL if never.
    */
-  public function lastRun(): ?int {
+  public function lastRun() {
     $ran = $this->state->get(self::STATE_RAN);
     return is_int($ran) ? $ran : NULL;
   }
@@ -150,7 +153,7 @@ final class Checks {
    * @param string|null $origin
    *   For a verification, the address the hub reached.
    */
-  public function recordMessage(string $type, ?string $origin = NULL): void {
+  public function recordMessage(string $type, string $origin = NULL) {
     $now = $this->time->getCurrentTime();
     $this->state->set(self::STATE_LAST_MESSAGE, ['time' => $now, 'type' => $type]);
     if ($origin !== NULL) {
@@ -165,8 +168,11 @@ final class Checks {
    * When the hub last reached an address, if ever.
    *
    * @phpstan-impure
+   *
+   * @return int|null
+   *   When the hub last reached the address, or NULL.
    */
-  public function verified(string $origin): ?int {
+  public function verified(string $origin) {
     $verified = $this->state->get(self::STATE_VERIFIED, []);
     $time = is_array($verified) ? ($verified[strtolower($origin)] ?? NULL) : NULL;
     return is_int($time) ? $time : NULL;
@@ -219,7 +225,7 @@ final class Checks {
    * @return array{level: string, title: \Drupal\Core\StringTranslation\TranslatableMarkup, value: \Drupal\Core\StringTranslation\TranslatableMarkup, description: \Drupal\Core\StringTranslation\TranslatableMarkup|null}
    *   The result.
    */
-  private function keysResult(?array $fetch): array {
+  private function keysResult($fetch): array {
     $title = $this->t("Hub's public keys");
     if ($fetch === NULL) {
       return [
@@ -261,7 +267,7 @@ final class Checks {
    * @return array{level: string, title: \Drupal\Core\StringTranslation\TranslatableMarkup, value: \Drupal\Core\StringTranslation\TranslatableMarkup, description: \Drupal\Core\StringTranslation\TranslatableMarkup|null}
    *   The result.
    */
-  private function clockResult(?array $fetch): array {
+  private function clockResult($fetch): array {
     $title = $this->t('Server clock');
     if ($fetch === NULL || $fetch['date'] === NULL || $fetch['fetched'] === 0) {
       return [

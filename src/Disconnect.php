@@ -97,24 +97,16 @@ final class Disconnect {
    */
   private $logger;
 
-  /**
-   * The account cancellation.
-   *
-   * @var object|null
-   */
-  private $accountCancellation;
 
   /**
    * What can happen to the linked accounts.
    */
-  public const ACCOUNTS = ['keep', 'block', 'delete'];
+  const ACCOUNTS = ['keep', 'block', 'delete'];
 
   /**
    * Constructs the service.
-   *
-   * The last argument is core's AccountCancellation, from Drupal 11.5.
    */
-  public function __construct(ConfigFactoryInterface $configFactory, Accounts $accounts, Origins $origins, StateInterface $state, KeyValueExpirableFactoryInterface $keyValueExpirable, EntityTypeManagerInterface $entityTypeManager, Sessions $sessions, AccountProxyInterface $currentUser, RequestStack $requestStack, LoggerInterface $logger, ?object $accountCancellation = NULL) {
+  public function __construct(ConfigFactoryInterface $configFactory, Accounts $accounts, Origins $origins, StateInterface $state, KeyValueExpirableFactoryInterface $keyValueExpirable, EntityTypeManagerInterface $entityTypeManager, Sessions $sessions, AccountProxyInterface $currentUser, RequestStack $requestStack, LoggerInterface $logger) {
     $this->configFactory = $configFactory;
     $this->accounts = $accounts;
     $this->origins = $origins;
@@ -125,7 +117,6 @@ final class Disconnect {
     $this->currentUser = $currentUser;
     $this->requestStack = $requestStack;
     $this->logger = $logger;
-    $this->accountCancellation = $accountCancellation;
   }
 
   /**
@@ -248,13 +239,8 @@ final class Disconnect {
    * @param list<int> $uids
    *   The accounts.
    */
-  public function queueDelete(array $uids): void {
+  public function queueDelete(array $uids) {
     foreach ($uids as $uid) {
-      if ($this->accountCancellation !== NULL && method_exists($this->accountCancellation, 'cancel')) {
-        $this->accountCancellation->cancel([], $uid, 'user_cancel_reassign');
-        continue;
-      }
-      // @phpstan-ignore function.deprecated (Drupal 11.0 to 11.4 have no AccountCancellation.)
       user_cancel([], $uid, 'user_cancel_reassign');
     }
   }
@@ -262,7 +248,7 @@ final class Disconnect {
   /**
    * Runs the queued batch in this process, for the command line.
    */
-  public function processNow(): void {
+  public function processNow() {
     $batch = &batch_get();
     if (!$batch) {
       return;
@@ -284,7 +270,7 @@ final class Disconnect {
    *
    * Managed roles and login settings stay, in case it connects again.
    */
-  public function forget(): void {
+  public function forget() {
     $this->configFactory->getEditable('useraccesshub.settings')->set('site_id', '')->save();
     $this->origins->clear();
     $this->state->deleteMultiple([

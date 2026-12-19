@@ -57,7 +57,7 @@ final class SignInController extends ControllerBase {
     return new static(
       $container->get('useraccesshub.sign_in'),
       $container->get('useraccesshub.sessions'),
-      $container->get('datetime.time'),
+      $container->get('datetime.time')
     );
   }
 

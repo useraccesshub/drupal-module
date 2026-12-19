@@ -1,5 +1,16 @@
 # Changelog
 
+## User Access Hub 3.0.0, unreleased
+
+- The 3.0 line: the same as 3.1.0 for Drupal 8.8 to 9, on PHP 7.0.8 or later.
+- PHP 7.0 syntax: no void or nullable types, constant visibility or `[]` destructuring.
+- Symfony 3.4 (Drupal 8): the session check takes a `GetResponseEvent`, and the sign-in state cookie is built with `new Cookie()`.
+- `drush uah:disconnect` also works on Drush 8, from `useraccesshub.drush.inc`.
+- Drupal 8.8 has no `Connection::condition()`, so the People filter builds its condition with `new Condition()` there.
+- Tested on Drupal 8.8, 8.9, 9.0 and 9.5, with Drush 8 (on 8.8), 10 and 11.
+- No drupal.org GitLab CI on this line: its templates don't test Drupal 8 or 9. The project's own CI on GitHub does.
+- Tests need PHP 7.1 (Drupal 9's PHPUnit wants `setUp(): void`).
+
 ## User Access Hub 3.1.0, unreleased
 
 - The 3.1 line: the same as 3.2.0 for Drupal 9 and 10, on PHP 7.3 or later.

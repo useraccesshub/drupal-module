@@ -86,32 +86,32 @@ final class SignIn {
   /**
    * The state cookie.
    */
-  public const COOKIE = 'useraccesshub_state';
+  const COOKIE = 'useraccesshub_state';
 
   /**
    * How long a sign-in can take, in seconds.
    */
-  public const LIFETIME = 600;
+  const LIFETIME = 600;
 
   /**
    * Started sign-ins, by state.
    */
-  public const COLLECTION = 'useraccesshub.sso';
+  const COLLECTION = 'useraccesshub.sso';
 
   /**
    * The SSO endpoint the hub posts to; the cookie is only sent there.
    */
-  public const SSO_PATH = '/spoke/sso';
+  const SSO_PATH = '/spoke/sso';
 
   /**
    * The session value marking a session the hub created.
    */
-  public const SESSION_KEY = 'useraccesshub';
+  const SESSION_KEY = 'useraccesshub';
 
   /**
    * At most this many piggybacked changes are applied.
    */
-  public const MAX_CHANGES = 200;
+  const MAX_CHANGES = 200;
 
   public function __construct(Connection $connection, Connector $connector, TokenVerifier $verifier, Accounts $accounts, KeyValueExpirableFactoryInterface $keyValue, ConfigFactoryInterface $configFactory, TimeInterface $time, LoggerInterface $logger) {
     $this->connection = $connection;
@@ -151,7 +151,8 @@ final class SignIn {
       'nonce' => $nonce,
       'return_to' => $returnTo,
     ];
-    $cookie = Cookie::create(self::COOKIE, $state, $this->time->getCurrentTime() + self::LIFETIME, self::SSO_PATH, NULL, TRUE, TRUE, FALSE, Cookie::SAMESITE_NONE);
+    // The constructor, not Cookie::create() (Symfony 4.2, Drupal 9).
+    $cookie = new Cookie(self::COOKIE, $state, $this->time->getCurrentTime() + self::LIFETIME, self::SSO_PATH, NULL, TRUE, TRUE, FALSE, Cookie::SAMESITE_NONE);
     return [
       'url' => $this->connection->wwwUrl() . '/sso?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986),
       'cookie' => $cookie,
@@ -211,7 +212,7 @@ final class SignIn {
    * The cookie that removes the state cookie.
    */
   public function clearCookie(): Cookie {
-    return Cookie::create(self::COOKIE, '', 1, self::SSO_PATH, NULL, TRUE, TRUE, FALSE, Cookie::SAMESITE_NONE);
+    return new Cookie(self::COOKIE, '', 1, self::SSO_PATH, NULL, TRUE, TRUE, FALSE, Cookie::SAMESITE_NONE);
   }
 
   /**
@@ -233,7 +234,7 @@ final class SignIn {
    *
    * @throws \Drupal\useraccesshub\SignInRefused
    */
-  private function assertAvailable(string $origin): void {
+  private function assertAvailable(string $origin) {
     $status = $this->connector->status($origin);
     if ($status === 'not_connected') {
       throw new SignInRefused('not_connected', "This site isn't connected to User Access Hub.");

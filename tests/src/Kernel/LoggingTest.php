@@ -127,7 +127,7 @@ final class LoggingTest extends KernelTestBase {
       },
       array_filter(self::$logged, function (array $entry): bool {
           return $entry['channel'] === 'useraccesshub';
-      }),
+      })
     ));
   }
 
