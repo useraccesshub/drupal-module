@@ -39,7 +39,6 @@ only the suite folders and `Traits` for a module's tests.
 The module's code is PHP 7.0; the tests are PHP 7.1, because Drupal 9's
 PHPUnit wants `setUp(): void`.
 
-
 Kernel tests call `installLegacySchema()` after `parent::setUp()`: it
 installs the `sequences` and `key_value_expire` tables where the core's
 system module still defines them (Drupal 9 doesn't create them on
