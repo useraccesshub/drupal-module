@@ -129,6 +129,42 @@ function useraccesshub_schema() {
       'primary key' => ['uid'],
       'unique keys' => ['sub' => ['sub']],
     ],
+    'useraccesshub_sso' => [
+      'description' => 'Logins through the hub that were started and not yet finished.',
+      'fields' => [
+        'state' => [
+          'type' => 'varchar',
+          'length' => 64,
+          'not null' => TRUE,
+          'description' => "The login's state, also in the browser's cookie.",
+        ],
+        'nonce' => [
+          'type' => 'varchar',
+          'length' => 64,
+          'not null' => TRUE,
+          'description' => "The nonce the hub's token must carry.",
+        ],
+        'origin' => [
+          'type' => 'varchar',
+          'length' => 255,
+          'not null' => TRUE,
+          'description' => 'The address the login was started at.',
+        ],
+        'return_to' => [
+          'type' => 'text',
+          'not null' => TRUE,
+          'description' => 'The path to go to after logging in.',
+        ],
+        'expire' => [
+          'type' => 'int',
+          'not null' => TRUE,
+          'default' => 0,
+          'description' => 'When the login can no longer be finished.',
+        ],
+      ],
+      'primary key' => ['state'],
+      'indexes' => ['expire' => ['expire']],
+    ],
     'useraccesshub_jti' => [
       'description' => "IDs of the hub's tokens already accepted, so none is accepted twice.",
       'fields' => [

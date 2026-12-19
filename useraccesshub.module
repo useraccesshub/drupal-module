@@ -8,12 +8,16 @@
  * loaded by the autoloader below. useraccesshub_service() builds them.
  */
 
+use Drupal\useraccesshub\Accounts;
 use Drupal\useraccesshub\Checks;
 use Drupal\useraccesshub\Connect\Connector;
 use Drupal\useraccesshub\Connection;
 use Drupal\useraccesshub\Jwt\TokenVerifier;
 use Drupal\useraccesshub\KeySet;
 use Drupal\useraccesshub\ManagedRoles;
+use Drupal\useraccesshub\SessionGuard;
+use Drupal\useraccesshub\Sessions;
+use Drupal\useraccesshub\SignIn;
 use Drupal\useraccesshub\Origins;
 use Drupal\useraccesshub\Settings;
 use Drupal\useraccesshub\SystemClock;
@@ -49,7 +53,8 @@ function _useraccesshub_autoload($class) {
  *
  * @param string $name
  *   The service: settings, clock, connection, origins, key_set,
- *   token_verifier, managed_roles, connector or checks.
+ *   token_verifier, managed_roles, connector, checks, sessions, accounts,
+ *   sign_in or session_guard.
  *
  * @return object
  *   The service.
@@ -94,12 +99,33 @@ function useraccesshub_service($name) {
         $services[$name] = new Checks(useraccesshub_service('connection'), useraccesshub_service('key_set'), useraccesshub_service('origins'), useraccesshub_service('settings'), useraccesshub_service('clock'));
         break;
 
+      case 'sessions':
+        $services[$name] = new Sessions();
+        break;
+
+      case 'accounts':
+        $services[$name] = new Accounts(useraccesshub_service('managed_roles'), useraccesshub_service('sessions'), useraccesshub_service('clock'));
+        break;
+
+      case 'sign_in':
+        $services[$name] = new SignIn(useraccesshub_service('connection'), useraccesshub_service('connector'), useraccesshub_service('token_verifier'), useraccesshub_service('accounts'), useraccesshub_service('settings'), useraccesshub_service('clock'));
+        break;
+
+      case 'session_guard':
+        $services[$name] = new SessionGuard(useraccesshub_service('accounts'), useraccesshub_service('clock'), useraccesshub_session_lifetime());
+        break;
+
       default:
         throw new InvalidArgumentException("No User Access Hub service $name.");
     }
   }
   return $services[$name];
 }
+
+/**
+ * The mark, a hexagon, drawn in the login button's amber.
+ */
+const USERACCESSHUB_MARK = '<svg viewBox="0 0 58 66" width="18" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M29 0 58 16.26v33.48L29 66 0 49.74V16.26ZM29 8.75 8 20.88v24.24l21 12.13 21-12.13V20.88Zm0 6.93 15 8.66v17.32L29 50.32l-15-8.66V24.34Zm0 9.24-7 4.04v8.08l7 4.04 7-4.04v-8.08Z"/></svg>';
 
 /**
  * This site's address, as scheme://host[:port], lowercase.
@@ -149,6 +175,22 @@ function useraccesshub_menu() {
     'type' => MENU_LOCAL_TASK,
     'weight' => 2,
   ] + $admin;
+  $items['spoke/login'] = [
+    'title' => 'Log in with User Access Hub',
+    'page callback' => 'useraccesshub_sso_start',
+    // Open to everyone: the hub decides who logs in.
+    'access callback' => TRUE,
+    'type' => MENU_CALLBACK,
+    'file' => 'useraccesshub.pages.inc',
+  ];
+  $items['spoke/sso'] = [
+    'title' => 'Log in with User Access Hub',
+    'page callback' => 'useraccesshub_sso',
+    // The hub's POST: SignIn checks the state cookie and the signed token.
+    'access callback' => TRUE,
+    'type' => MENU_CALLBACK,
+    'file' => 'useraccesshub.pages.inc',
+  ];
   $items[Connector::CALLBACK_PATH] = [
     'title' => 'Connect to User Access Hub',
     'page callback' => 'useraccesshub_connect_callback',
@@ -189,5 +231,237 @@ function useraccesshub_permission() {
 function useraccesshub_cron() {
   // Tokens past their expiry can't be replayed, so their jtis can go.
   useraccesshub_service('token_verifier')->purge();
+  useraccesshub_service('sign_in')->purge();
   useraccesshub_service('checks')->cron();
+}
+
+/**
+ * Implements hook_init().
+ *
+ * The session guard: a linked account's session must come from the hub's
+ * sign-in, or be break-glass, and not have outlived its length.
+ */
+function useraccesshub_init() {
+  global $user;
+  if (empty($user->uid) || drupal_is_cli()) {
+    return;
+  }
+  $path = current_path();
+  // Logging in by one-time link: hook_user_login() marks break-glass.
+  if (strpos($path, 'user/reset/') === 0) {
+    return;
+  }
+  $problem = useraccesshub_service('session_guard')->problem((int) $user->uid, $_SESSION[SignIn::SESSION_KEY] ?? NULL);
+  if ($problem === NULL) {
+    return;
+  }
+  watchdog('useraccesshub', 'Logged out @name: @problem', [
+    '@name' => $user->name,
+    '@problem' => SessionGuard::message($problem),
+  ], WATCHDOG_NOTICE);
+  useraccesshub_service('sessions')->logout();
+  // Starting or finishing a login, or logging out: the old session just
+  // ends.
+  if (in_array($path, ['spoke/login', 'spoke/sso', 'user/logout'], TRUE)) {
+    return;
+  }
+  $query = ['useraccesshub' => $problem];
+  if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    $query['destination'] = drupal_get_destination()['destination'];
+  }
+  // drupal_goto() would go to a destination in this request instead.
+  unset($_GET['destination']);
+  drupal_goto('user/login', ['query' => $query]);
+}
+
+/**
+ * Implements hook_user_login().
+ *
+ * A linked account logging in with a one-time link (drush uli: the only
+ * way to get one, since reset emails aren't sent to linked accounts) is
+ * break-glass: allowed for an hour by the session guard, and logged.
+ */
+function useraccesshub_user_login(&$edit, $account) {
+  if (strpos(current_path(), 'user/reset/') !== 0 || useraccesshub_service('accounts')->sub((int) $account->uid) === NULL) {
+    return;
+  }
+  $_SESSION[SignIn::SESSION_KEY] = ['break_glass' => useraccesshub_service('clock')->getCurrentTime()];
+  watchdog('useraccesshub', 'Break-glass login: @name, which logs in through User Access Hub, used a one-time login link. The session ends after an hour.', [
+    '@name' => $account->name,
+  ], WATCHDOG_WARNING);
+}
+
+/**
+ * Implements hook_user_delete().
+ */
+function useraccesshub_user_delete($account) {
+  useraccesshub_service('accounts')->unlink((int) $account->uid);
+}
+
+/**
+ * Implements hook_mail_alter().
+ *
+ * Accounts linked to the hub get no one-time login links by email: they
+ * have no password to reset, and only drush uli makes such a link.
+ */
+function useraccesshub_mail_alter(&$message) {
+  if (!in_array($message['id'], ['user_password_reset', 'user_status_activated'], TRUE)) {
+    return;
+  }
+  $account = $message['params']['account'] ?? NULL;
+  if (is_object($account) && !empty($account->uid) && useraccesshub_service('accounts')->sub((int) $account->uid) !== NULL) {
+    $message['send'] = FALSE;
+    watchdog('useraccesshub', 'Did not send @id to @name, which logs in through User Access Hub.', [
+      '@id' => $message['id'],
+      '@name' => $account->name,
+    ], WATCHDOG_NOTICE);
+  }
+}
+
+/**
+ * Implements hook_form_FORM_ID_alter() for user_login.
+ */
+function useraccesshub_form_user_login_alter(&$form, &$form_state) {
+  _useraccesshub_login_form($form, $_GET['destination'] ?? NULL);
+}
+
+/**
+ * Implements hook_form_FORM_ID_alter() for user_login_block.
+ */
+function useraccesshub_form_user_login_block_alter(&$form, &$form_state) {
+  _useraccesshub_login_form($form, drupal_get_destination()['destination']);
+}
+
+/**
+ * Adds Log in with User Access Hub, and the password check, to a login form.
+ *
+ * The button is a plain link, above the password form, shown only when the
+ * site and the address it's reached at are connected.
+ *
+ * @param array $form
+ *   The login form.
+ * @param string|null $destination
+ *   Where to go after logging in: an internal path, maybe with a query.
+ */
+function _useraccesshub_login_form(array &$form, $destination) {
+  array_unshift($form['#validate'], 'useraccesshub_user_login_validate');
+  // Why the session guard logged someone out.
+  $ended = isset($_GET['useraccesshub']) && is_string($_GET['useraccesshub']) ? SessionGuard::message($_GET['useraccesshub']) : NULL;
+  if ($ended !== NULL) {
+    $form['useraccesshub_ended'] = [
+      '#markup' => '<div class="messages warning" role="alert">' . $ended . '</div>',
+      '#weight' => -200,
+    ];
+  }
+  if (useraccesshub_service('connector')->status(useraccesshub_origin()) !== 'connected') {
+    return;
+  }
+  $query = [];
+  if (is_string($destination) && $destination !== '' && !url_is_external($destination) && strpos($destination, '/') !== 0) {
+    $query['return_to'] = '/' . $destination;
+  }
+  $form['useraccesshub'] = [
+    '#type' => 'container',
+    '#weight' => -100,
+    '#attributes' => ['class' => ['useraccesshub-login']],
+    '#attached' => ['css' => [drupal_get_path('module', 'useraccesshub') . '/css/useraccesshub.login.css']],
+    'button' => [
+      '#markup' => l(USERACCESSHUB_MARK . '<span>' . t('Log in with User Access Hub') . '</span>', 'spoke/login', [
+        'query' => $query,
+        'html' => TRUE,
+        'attributes' => ['class' => ['useraccesshub-login__button']],
+      ]),
+    ],
+    'or' => [
+      '#markup' => '<div class="useraccesshub-login__or">' . t('or log in with a password') . '</div>',
+    ],
+  ];
+}
+
+/**
+ * Form validation handler: refuses a password login for a linked account.
+ */
+function useraccesshub_user_login_validate($form, &$form_state) {
+  $name = trim((string) ($form_state['values']['name'] ?? ''));
+  if ($name === '') {
+    return;
+  }
+  $uid = db_query('SELECT uid FROM {users} WHERE LOWER(name) = LOWER(:name) AND uid > 0', [':name' => $name])->fetchField();
+  // Modules that log in by email take the email in the name field.
+  if ($uid === FALSE && strpos($name, '@') !== FALSE) {
+    $uid = db_query('SELECT uid FROM {users} WHERE LOWER(mail) = LOWER(:name) AND uid > 0', [':name' => $name])->fetchField();
+  }
+  if ($uid !== FALSE && useraccesshub_service('accounts')->sub((int) $uid) !== NULL) {
+    watchdog('useraccesshub', 'Refused a password login for @name, which logs in through User Access Hub.', ['@name' => $name], WATCHDOG_NOTICE);
+    form_set_error('name', t('This account logs in through User Access Hub. Use <em>Log in with User Access Hub</em> instead.'));
+  }
+}
+
+/**
+ * Implements hook_form_FORM_ID_alter() for user_profile_form.
+ *
+ * The account form of a linked account: name and email are refreshed from
+ * the hub at each login, so they're disabled; there's no password here, so
+ * the password fields go.
+ */
+function useraccesshub_form_user_profile_form_alter(&$form, &$form_state) {
+  $account = $form['#user'] ?? NULL;
+  if (!is_object($account) || empty($account->uid) || ($form['#user_category'] ?? 'account') !== 'account') {
+    return;
+  }
+  $details = useraccesshub_service('accounts')->details((int) $account->uid);
+  if ($details === NULL) {
+    return;
+  }
+  $notice = t('<strong>This account logs in through User Access Hub.</strong> Name and email come from the hub at each login, and it has no password on this site.');
+  if ($details['blocked']) {
+    $notice .= ' ' . t('The hub removed its access, so it is blocked.');
+  }
+  $form['useraccesshub_notice'] = [
+    '#markup' => '<div class="messages status">' . $notice . '</div>',
+    '#weight' => -100,
+  ];
+  foreach (['name', 'mail'] as $field) {
+    if (isset($form['account'][$field])) {
+      $form['account'][$field]['#disabled'] = TRUE;
+    }
+  }
+  foreach (['pass', 'current_pass'] as $field) {
+    if (isset($form['account'][$field])) {
+      $form['account'][$field]['#access'] = FALSE;
+    }
+  }
+  // Disabled email: core's check for the current password has nothing to
+  // check.
+  if (isset($form['#validate'])) {
+    $form['#validate'] = array_values(array_diff($form['#validate'], ['user_validate_current_pass']));
+  }
+  if (isset($form['account']['roles']['#options'])) {
+    $managed = useraccesshub_service('managed_roles')->ids();
+    foreach ($form['account']['roles']['#options'] as $rid => $label) {
+      if (in_array((string) $rid, $managed, TRUE)) {
+        $form['account']['roles']['#options'][$rid] = check_plain($label) . ' <span class="useraccesshub-tag">' . t('From the hub') . '</span>';
+      }
+    }
+    $form['account']['roles']['#description'] = t('Roles marked <em>From the hub</em> are given in User Access Hub; changes to them here are replaced at the next login. Other roles are kept.');
+  }
+  $rows = [
+    [['data' => t('Hub account'), 'header' => TRUE], '<code>' . check_plain($details['sub']) . '</code>'],
+    [['data' => t('Linked'), 'header' => TRUE], format_date($details['linked'], 'long')],
+    [['data' => t('Last login'), 'header' => TRUE], $account->login ? format_date($account->login, 'long') : t('Never')],
+  ];
+  $form['useraccesshub'] = [
+    '#type' => 'fieldset',
+    '#title' => t('User Access Hub'),
+    '#weight' => 90,
+    '#attached' => ['css' => [drupal_get_path('module', 'useraccesshub') . '/css/useraccesshub.account.css']],
+    'facts' => [
+      '#theme' => 'table',
+      '#rows' => $rows,
+      '#attributes' => ['class' => ['useraccesshub-facts']],
+    ],
+    'remove' => [
+      '#markup' => '<p class="description">' . t("To remove someone's access, remove it in the hub, which blocks the account here.") . '</p>',
+    ],
+  ];
 }

@@ -1,0 +1,709 @@
+<?php
+
+/**
+ * @file
+ * Logging in through the hub: accounts, sign-in, the session guard.
+ */
+
+use Drupal\Tests\useraccesshub\FakeClock;
+use Drupal\Tests\useraccesshub\FakeHttp;
+use Drupal\Tests\useraccesshub\FakeHub;
+use Drupal\useraccesshub\Accounts;
+use Drupal\useraccesshub\ManagedRoles;
+use Drupal\useraccesshub\SessionGuard;
+use Drupal\useraccesshub\Sessions;
+use Drupal\useraccesshub\Settings;
+use Drupal\useraccesshub\SignIn;
+use Drupal\useraccesshub\SignInRefused;
+
+/**
+ * Roles and a fake hub, for the sign-in tests.
+ */
+abstract class UserAccessHubSsoTestBase extends DrupalWebTestCase {
+
+  const SITE = 'uahs_01HZZZZZZZZZZZZZZZZZZZZZZZ';
+  const JO = 'uahu_0000000000000000000000000j';
+  const SAM = 'uahu_000000000000000000000000sa';
+
+  /**
+   * Role IDs, by name: editor and author are managed, support isn't.
+   *
+   * @var array<string, string>
+   */
+  protected $rids = [];
+
+  /**
+   * The fake hub.
+   *
+   * @var \Drupal\Tests\useraccesshub\FakeHub
+   */
+  protected $hub;
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setUp() {
+    parent::setUp('useraccesshub', 'useraccesshub_test');
+    FakeHttp::enable();
+    foreach (['editor', 'author', 'support'] as $name) {
+      $role = (object) ['name' => $name];
+      user_role_save($role);
+      $this->rids[$name] = (string) $role->rid;
+    }
+    variable_set('useraccesshub_roles', [$this->rids['editor'], $this->rids['author']]);
+    $this->hub = new FakeHub();
+    $this->hub->install();
+  }
+
+  /**
+   * Connects the site at an address.
+   */
+  protected function connect($origin) {
+    variable_set('useraccesshub_site_id', self::SITE);
+    variable_set('useraccesshub_issuer', FakeHub::HUB);
+    variable_set('useraccesshub_keys_url', FakeHub::HUB . '/v1/hub/keys');
+    variable_set('useraccesshub_origins', [$origin]);
+    drupal_static_reset('useraccesshub_service');
+  }
+
+  /**
+   * Jo's claims, with roles by name.
+   */
+  protected function jo(array $claims = [], array $roles = ['editor', 'support']) {
+    return $claims + [
+      'sub' => self::JO,
+      'email' => 'jo@example.com',
+      'name' => 'Jo Bloggs',
+      'roles' => array_map(function ($name) {
+        return $this->rids[$name] ?? $name;
+      }, $roles),
+      'version' => 1,
+    ];
+  }
+
+  /**
+   * An account's role names, but authenticated user.
+   */
+  protected function roleNames($uid) {
+    $account = user_load($uid, TRUE);
+    $names = array_values(array_diff($account->roles, ['authenticated user']));
+    sort($names);
+    return $names;
+  }
+
+}
+
+/**
+ * Linking, converting, creating and updating accounts.
+ */
+class UserAccessHubAccountsTestCase extends UserAccessHubSsoTestBase {
+
+  /**
+   * The accounts.
+   *
+   * @var \Drupal\useraccesshub\Accounts
+   */
+  protected $accounts;
+
+  /**
+   * {@inheritdoc}
+   */
+  public static function getInfo() {
+    return [
+      'name' => 'Accounts',
+      'description' => 'Linking accounts to hub users, and the versions of changes.',
+      'group' => 'User Access Hub',
+    ];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setUp() {
+    parent::setUp();
+    $this->accounts = new Accounts(new ManagedRoles(new Settings(), new FakeClock()), new Sessions(), new FakeClock());
+  }
+
+  /**
+   * First login creates the account with the managed roles only.
+   */
+  public function testCreate() {
+    $account = $this->accounts->signIn($this->jo([], ['editor', 'support', '2', 'administrator']));
+    $this->assertIdentical('Jo Bloggs', $account->name);
+    $this->assertIdentical('jo@example.com', $account->mail);
+    $this->assertEqual(1, $account->status);
+    $this->assertIdentical(['editor'], $this->roleNames($account->uid));
+    $this->assertIdentical(self::JO, $this->accounts->sub((int) $account->uid));
+    $this->assertIdentical(1800000000, $this->accounts->details((int) $account->uid)['linked']);
+
+    // Next login finds it by sub, and refreshes it.
+    $again = $this->accounts->signIn($this->jo([
+      'email' => 'jo@new.example.com',
+      'name' => 'Jo B',
+      'version' => 2,
+    ], ['author']));
+    $this->assertEqual($account->uid, $again->uid);
+    $this->assertIdentical('jo@new.example.com', $again->mail);
+    $this->assertIdentical('Jo B', $again->name);
+    $this->assertIdentical(['author'], $this->roleNames($account->uid));
+  }
+
+  /**
+   * A taken name gets a number; an unusable name falls back.
+   */
+  public function testNames() {
+    $this->drupalCreateUser();
+    user_save(user_load(2), ['name' => 'jo bloggs']);
+    $this->assertIdentical('Jo Bloggs 2', $this->accounts->signIn($this->jo())->name, 'Names are unique without case.');
+    $odd = $this->accounts->signIn($this->jo([
+      'sub' => self::SAM,
+      'email' => 'sam@example.com',
+      'name' => "<b>\u{0142}\u{0142}</b>",
+    ]));
+    $this->assertIdentical('b b', $odd->name);
+    $blank = $this->accounts->signIn($this->jo([
+      'sub' => 'uahu_000000000000000000000000ab',
+      'email' => 'ab@example.com',
+      'name' => '',
+    ]));
+    $this->assertIdentical('ab', $blank->name);
+  }
+
+  /**
+   * An existing account with the email is converted, uid 1 too.
+   */
+  public function testConvert() {
+    user_save(user_load(1), [
+      'mail' => 'Jo@Example.com',
+      'pass' => 'known password',
+      'roles' => [$this->rids['support'] => 'support'],
+    ]);
+    $hash = user_load(1, TRUE)->pass;
+    $account = $this->accounts->signIn($this->jo([], ['editor']));
+    $this->assertEqual(1, $account->uid);
+    $this->assertNotEqual($hash, user_load(1, TRUE)->pass, 'The password is replaced.');
+    $this->assertIdentical(['editor', 'support'], $this->roleNames(1), 'Other roles are kept.');
+    // An account already linked to someone else isn't taken over.
+    $this->assertRefused('conflict', $this->jo(['sub' => self::SAM]));
+  }
+
+  /**
+   * Changes apply only when newer; a token older than a removal can't undo it.
+   */
+  public function testVersions() {
+    $uid = (int) $this->accounts->signIn($this->jo(['version' => 3], ['editor']))->uid;
+    $this->assertFalse($this->accounts->applyChange(['sub' => self::JO, 'version' => 3, 'roles' => []]), 'Same version: already applied.');
+    $newer = ['sub' => self::JO, 'version' => 4, 'roles' => [$this->rids['author'], $this->rids['support']]];
+    $this->assertTrue($this->accounts->applyChange($newer));
+    $this->assertIdentical(['author'], $this->roleNames($uid));
+
+    // Removed: blocked.
+    $this->assertTrue($this->accounts->applyChange(['sub' => self::JO, 'version' => 5, 'blocked' => TRUE]));
+    $this->assertEqual(0, user_load($uid, TRUE)->status);
+    $this->assertTrue($this->accounts->isBlockedByHub($uid));
+    // A retried older role change can't undo the removal.
+    $older = ['sub' => self::JO, 'version' => 4, 'roles' => [$this->rids['author']]];
+    $this->assertFalse($this->accounts->applyChange($older));
+    $this->assertEqual(0, user_load($uid, TRUE)->status);
+    // Neither can a token issued before it.
+    $this->assertRefused('removed', $this->jo(['version' => 4]));
+    // A role change while removed keeps it out until the next login.
+    $while = ['sub' => self::JO, 'version' => 6, 'roles' => [$this->rids['editor']]];
+    $this->assertTrue($this->accounts->applyChange($while));
+    $this->assertEqual(0, user_load($uid, TRUE)->status);
+    $this->assertTrue($this->accounts->isBlockedByHub($uid));
+    // Access given again: a newer token unblocks.
+    $back = $this->accounts->signIn($this->jo(['version' => 7], ['editor']));
+    $this->assertEqual(1, $back->status);
+    $this->assertFalse($this->accounts->isBlockedByHub($uid));
+    $this->assertIdentical(['editor'], $this->roleNames($uid));
+    $this->assertIdentical([$uid => FALSE], $this->accounts->all());
+  }
+
+  /**
+   * A site admin's block isn't lifted by the hub.
+   */
+  public function testLocalBlock() {
+    $account = $this->accounts->signIn($this->jo());
+    user_save($account, ['status' => 0]);
+    $this->assertRefused('blocked', $this->jo(['version' => 9]));
+  }
+
+  /**
+   * Changes for people not linked here, or malformed, do nothing.
+   */
+  public function testIgnoredChanges() {
+    $this->assertFalse($this->accounts->applyChange(['sub' => self::SAM, 'version' => 1, 'blocked' => TRUE]));
+    $this->accounts->signIn($this->jo());
+    $this->assertFalse($this->accounts->applyChange(['sub' => self::JO, 'version' => '9', 'blocked' => TRUE]));
+    $this->assertFalse($this->accounts->applyChange(['sub' => self::JO, 'version' => 9]));
+    $this->assertFalse($this->accounts->applyChange(['version' => 9, 'blocked' => TRUE]));
+  }
+
+  /**
+   * Incomplete tokens are refused; deleting an account removes its link.
+   */
+  public function testInvalidAndDelete() {
+    foreach ([['sub' => 'nope'], ['email' => 'not an email'], ['sub' => NULL]] as $bad) {
+      $this->assertRefused('invalid', $bad + $this->jo());
+    }
+    $account = $this->accounts->signIn($this->jo());
+    user_delete($account->uid);
+    $this->assertNull($this->accounts->find(self::JO));
+    $this->assertNull($this->accounts->sub((int) $account->uid));
+  }
+
+  /**
+   * Asserts a sign-in is refused for a reason.
+   */
+  protected function assertRefused($reason, array $claims) {
+    try {
+      $this->accounts->signIn($claims);
+      $this->fail("Signed in when it should be refused as $reason.");
+    }
+    catch (SignInRefused $e) {
+      $this->assertIdentical($reason, $e->reason, $e->getMessage());
+    }
+  }
+
+}
+
+/**
+ * Starting and finishing a sign-in, without a browser.
+ */
+class UserAccessHubSignInTestCase extends UserAccessHubSsoTestBase {
+
+  const ORIGIN = 'https://shop.example.com';
+
+  /**
+   * The sign-in.
+   *
+   * @var \Drupal\useraccesshub\SignIn
+   */
+  protected $signIn;
+
+  /**
+   * {@inheritdoc}
+   */
+  public static function getInfo() {
+    return [
+      'name' => 'Sign-in',
+      'description' => 'State, cookie and nonce binding, refusals and piggybacked changes.',
+      'group' => 'User Access Hub',
+    ];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setUp() {
+    parent::setUp();
+    variable_set('useraccesshub_redirect', '/welcome');
+    $this->connect(self::ORIGIN);
+    $this->signIn = useraccesshub_service('sign_in');
+  }
+
+  /**
+   * Start, then the hub's POST: the account to log in.
+   */
+  public function testSignIn() {
+    $start = $this->signIn->start(self::ORIGIN, '/node/7?x=1');
+    $this->assertIdentical(0, strpos($start['url'], FakeHub::WWW . '/sso?'), $start['url']);
+    $query = $this->query($start['url']);
+    $this->assertIdentical(self::SITE, $query['site']);
+    $this->assertIdentical(self::ORIGIN, $query['origin']);
+    $this->assertIdentical('/node/7?x=1', $query['return_to']);
+    $this->assertIdentical($query['state'], $start['state']);
+    $this->assertTrue($start['expires'] > time() + 590 && $start['expires'] <= time() + 600, 'The cookie lasts 10 minutes.');
+
+    $token = $this->hub->sso(self::ORIGIN, self::SITE, $query['nonce'], $this->jo());
+    $result = $this->signIn->finish(self::ORIGIN, $query['state'], $query['state'], $token);
+    $this->assertIdentical('Jo Bloggs', $result['account']->name);
+    $this->assertIdentical(['editor'], $this->roleNames($result['account']->uid));
+    $this->assertIdentical('/node/7?x=1', $result['return_to']);
+    $this->assertIdentical(self::JO, $result['sub']);
+    // The state was used.
+    $this->assertRefused('expired', $query['state'], $query['state'], $this->hub->sso(self::ORIGIN, self::SITE, $query['nonce'], $this->jo()));
+  }
+
+  /**
+   * The state must match the cookie, the nonce the state.
+   */
+  public function testBinding() {
+    list($state, $nonce) = $this->started();
+    $token = $this->hub->sso(self::ORIGIN, self::SITE, $nonce, $this->jo());
+    $this->assertRefused('expired', $state, 'other-state', $token);
+    $this->assertRefused('expired', $state, NULL, $token);
+    $this->assertRefused('expired', '', '', $token);
+    $this->assertRefused('expired', ['x'], ['x'], $token);
+
+    list($state) = $this->started();
+    $this->assertRefused('invalid', $state, $state, $this->hub->sso(self::ORIGIN, self::SITE, "someone else's", $this->jo()));
+
+    // Started at one environment, posted to another.
+    variable_set('useraccesshub_origins', [self::ORIGIN, 'https://other.example.com']);
+    list($state, $nonce) = $this->started();
+    try {
+      $this->signIn->finish('https://other.example.com', $state, $state, $this->hub->sso('https://other.example.com', self::SITE, $nonce, $this->jo()));
+      $this->fail('Finished at another address.');
+    }
+    catch (SignInRefused $e) {
+      $this->assertIdentical('expired', $e->reason);
+    }
+
+    // Ten minutes, then gone, even before cron removes it.
+    list($state, $nonce) = $this->started();
+    db_update(SignIn::TABLE)->fields(['expire' => REQUEST_TIME])->execute();
+    $this->assertRefused('expired', $state, $state, $this->hub->sso(self::ORIGIN, self::SITE, $nonce, $this->jo()));
+    $this->started();
+    db_update(SignIn::TABLE)->fields(['expire' => REQUEST_TIME])->execute();
+    useraccesshub_cron();
+    $this->assertIdentical('0', (string) db_query('SELECT COUNT(*) FROM {' . SignIn::TABLE . '}')->fetchField(), 'Cron removes unfinished logins.');
+  }
+
+  /**
+   * Bad tokens, and addresses that can't use the hub.
+   */
+  public function testRefusals() {
+    list($state, $nonce) = $this->started();
+    $this->assertRefused('invalid', $state, $state, $this->hub->sign('uah-notify+jwt', [
+      'iss' => FakeHub::HUB,
+      'aud' => self::ORIGIN,
+      'site' => self::SITE,
+      'nonce' => $nonce,
+    ] + $this->jo()));
+    list($state) = $this->started();
+    $this->assertRefused('invalid', $state, $state, 'not a token');
+    list($state) = $this->started();
+    $this->assertRefused('invalid', $state, $state, NULL);
+
+    variable_set('useraccesshub_origins', []);
+    try {
+      $this->signIn->start(self::ORIGIN, NULL);
+      $this->fail("Started at an address that isn't connected.");
+    }
+    catch (SignInRefused $e) {
+      $this->assertIdentical('unregistered', $e->reason);
+      $this->assertTrue(strpos($e->getMessage(), self::ORIGIN) !== FALSE);
+    }
+    variable_del('useraccesshub_site_id');
+    try {
+      $this->signIn->start(self::ORIGIN, NULL);
+      $this->fail("Started when the site isn't connected.");
+    }
+    catch (SignInRefused $e) {
+      $this->assertIdentical('not_connected', $e->reason);
+    }
+  }
+
+  /**
+   * Piggybacked changes are applied, the person's own state last.
+   */
+  public function testChanges() {
+    list($state, $nonce) = $this->started();
+    $first = $this->signIn->finish(self::ORIGIN, $state, $state, $this->hub->sso(self::ORIGIN, self::SITE, $nonce, $this->jo(['version' => 2])));
+    $sam = useraccesshub_service('accounts')->signIn($this->jo([
+      'sub' => self::SAM,
+      'email' => 'sam@example.com',
+      'name' => 'Sam',
+    ]));
+    list($state, $nonce) = $this->started();
+    $changes = [
+      ['sub' => self::SAM, 'version' => 2, 'blocked' => TRUE],
+      ['sub' => self::JO, 'version' => 3, 'roles' => []],
+      'junk',
+    ];
+    $token = $this->hub->sso(self::ORIGIN, self::SITE, $nonce, $this->jo(['version' => 3, 'changes' => $changes]));
+    $result = $this->signIn->finish(self::ORIGIN, $state, $state, $token);
+    $this->assertEqual($first['account']->uid, $result['account']->uid);
+    $this->assertIdentical(['editor'], $this->roleNames($result['account']->uid), "The token's own state wins at the same version.");
+    $this->assertEqual(0, user_load($sam->uid, TRUE)->status, 'Sam was removed.');
+  }
+
+  /**
+   * The return path: only paths on this site.
+   */
+  public function testReturnTo() {
+    $this->assertIdentical('/node/1', $this->signIn->returnTo('/node/1'));
+    foreach (['//evil.example.com', 'https://evil.example.com', '/\\evil', 'node/1', NULL, ['x'], '/a b'] as $bad) {
+      $this->assertIdentical('/welcome', $this->signIn->returnTo($bad));
+    }
+    variable_del('useraccesshub_redirect');
+    $this->assertIdentical('/user', $this->signIn->returnTo(NULL));
+  }
+
+  /**
+   * Starts a sign-in; returns the state and nonce.
+   */
+  protected function started() {
+    $query = $this->query($this->signIn->start(self::ORIGIN, NULL)['url']);
+    return [$query['state'], $query['nonce']];
+  }
+
+  /**
+   * A URL's query.
+   */
+  protected function query($url) {
+    parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+    return $query;
+  }
+
+  /**
+   * Asserts finishing is refused for a reason.
+   */
+  protected function assertRefused($reason, $state, $cookie, $token) {
+    try {
+      $this->signIn->finish(self::ORIGIN, $state, $cookie, $token);
+      $this->fail("Signed in when it should be refused as $reason.");
+    }
+    catch (SignInRefused $e) {
+      $this->assertIdentical($reason, $e->reason, $e->getMessage());
+    }
+  }
+
+}
+
+/**
+ * Logging in through the browser, and linked accounts' sessions.
+ */
+class UserAccessHubLoginTestCase extends UserAccessHubSsoTestBase {
+
+  /**
+   * {@inheritdoc}
+   */
+  public static function getInfo() {
+    return [
+      'name' => 'Login',
+      'description' => 'The button, the SSO endpoint, the session guard, break-glass and the account form.',
+      'group' => 'User Access Hub',
+    ];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function setUp() {
+    parent::setUp();
+    $this->connect($this->origin());
+  }
+
+  /**
+   * The button, the hub's POST, the account, its form; replays refused.
+   */
+  public function testLogin() {
+    $this->drupalGet('user/login', ['query' => ['destination' => 'node/7']]);
+    $this->assertLinkByHref(url('spoke/login', ['query' => ['return_to' => '/node/7']]));
+    $this->assertText('or log in with a password');
+    $this->drupalGet('user/login', ['query' => ['destination' => '//evil.example.com']]);
+    $this->assertLinkByHref(url('spoke/login'));
+    $this->assertNoLinkByHref('evil');
+
+    list($state, $nonce, $cookie) = $this->start('/user');
+    foreach (['secure', 'httponly', 'samesite=none', 'path=/spoke/sso', SignIn::COOKIE . '=' . $state] as $attribute) {
+      $this->assertTrue(strpos(strtolower($cookie), strtolower($attribute)) !== FALSE, "The state cookie has $attribute.");
+    }
+    $token = $this->hub->sso($this->origin(), self::SITE, $nonce, $this->jo());
+    $this->post($state, $token);
+    $account = user_load_by_name('Jo Bloggs');
+    $this->assertUrl('user');
+    $this->assertText('Jo Bloggs');
+    $this->assertLink('Log out');
+    $this->assertIdentical(['editor'], $this->roleNames($account->uid), 'Only managed roles.');
+    $this->assertLogged('Logged in Jo Bloggs (uid ' . $account->uid . ') through User Access Hub.');
+
+    // A logged-in visitor starting again just goes on.
+    $this->drupalGet('spoke/login', ['query' => ['return_to' => '/user/' . $account->uid . '/edit']]);
+    $this->assertUrl('user/' . $account->uid . '/edit');
+
+    // The same token in a new attempt, which has a new nonce.
+    $this->drupalLogout();
+    list($state) = $this->start('/user');
+    $this->post($state, $token);
+    $this->assertText("You weren't logged in.");
+    $this->assertLogged("Refused a login from User Access Hub (claim_mismatch): The token's nonce doesn't match.");
+  }
+
+  /**
+   * A token not signed by the hub; an address that isn't connected.
+   */
+  public function testRefused() {
+    list($state, $nonce) = $this->start('/user');
+    $this->post($state, (new FakeHub())->sso($this->origin(), self::SITE, $nonce, $this->jo()));
+    $this->assertText("You weren't logged in. The login from User Access Hub couldn&#039;t be checked.");
+    $this->assertNoLink('Log out');
+
+    variable_set('useraccesshub_origins', ['https://elsewhere.example.com']);
+    $this->drupalGet('user/login');
+    $this->assertNoLinkByHref(url('spoke/login'), 'No button at an address that isn\'t connected.');
+    $this->drupalGet('spoke/login');
+    $this->assertText('isn&#039;t connected to User Access Hub yet.');
+    $this->assertUrl('user/login');
+  }
+
+  /**
+   * The account form of a linked account.
+   */
+  public function testAccountForm() {
+    list($state, $nonce) = $this->start('/user');
+    $this->post($state, $this->hub->sso($this->origin(), self::SITE, $nonce, $this->jo()));
+    $account = user_load_by_name('Jo Bloggs');
+    $this->drupalGet('user/' . $account->uid . '/edit');
+    $this->assertText('This account logs in through User Access Hub.');
+    $this->assertNoFieldByName('pass[pass1]');
+    $this->assertNoFieldByName('current_pass');
+    $this->assertFieldByXPath('//input[@name="mail" and @disabled]', NULL, 'The email is from the hub.');
+    $this->assertText(self::JO);
+    // Saving works without the current password.
+    $this->drupalPost(NULL, [], 'Save');
+    $this->assertText('The changes have been saved.');
+
+    $admin = $this->drupalCreateUser(['administer users', 'administer permissions']);
+    $this->curlClose();
+    $this->drupalLogin($admin);
+    $this->drupalGet('user/' . $account->uid . '/edit');
+    $this->assertRaw('editor <span class="useraccesshub-tag">From the hub</span>');
+    $this->assertNoRaw('support <span class="useraccesshub-tag">');
+    $this->drupalGet('user/' . $admin->uid . '/edit');
+    $this->assertNoText('This account logs in through User Access Hub.');
+    $this->assertFieldByName('current_pass');
+  }
+
+  /**
+   * Linked accounts' sessions: from the hub, or break-glass for an hour.
+   *
+   * No password login or reset email; sessions end after their length.
+   */
+  public function testSessions() {
+    list($state, $nonce) = $this->start('/user');
+    $this->post($state, $this->hub->sso($this->origin(), self::SITE, $nonce, $this->jo()));
+    $account = user_load_by_name('Jo Bloggs');
+    user_save($account, ['pass' => 'known-password']);
+    $this->curlClose();
+    $this->drupalGet('user/login');
+    foreach (['Jo Bloggs', 'jo@example.com'] as $name) {
+      $this->drupalPost('user/login', ['name' => $name, 'pass' => 'known-password'], 'Log in');
+      $this->assertText('This account logs in through User Access Hub.', $name);
+    }
+    $this->assertNoLink('Log out');
+    $this->drupalPost('user/password', ['name' => 'Jo Bloggs'], 'E-mail new password');
+    $this->assertIdentical([], $this->drupalGetMails(), 'No reset email for a linked account.');
+
+    // A one-time login link (drush uli) works, for an hour.
+    $this->drupalGet($this->oneTimeLoginUrl($account->uid));
+    $this->assertTrue(strpos($this->getUrl(), 'user/' . $account->uid . '/edit') !== FALSE, 'Logged in.');
+    $this->assertLink('Log out');
+    $this->assertLogged('Break-glass login: Jo Bloggs');
+    $this->ageSession($account->uid, 'break_glass', 3601);
+    $this->drupalGet('user/' . $account->uid);
+    $this->assertText('Your one-time login session ended after an hour.');
+    $this->assertUrl('user/login', [
+      'query' => ['useraccesshub' => 'break_glass', 'destination' => 'user/' . $account->uid],
+    ]);
+
+    // A hub session ends after the Login tab's longest session.
+    list($state, $nonce) = $this->start('/user');
+    $this->post($state, $this->hub->sso($this->origin(), self::SITE, $nonce, $this->jo(['version' => 2])));
+    $this->assertLink('Log out');
+    $this->ageSession($account->uid, 'sso', 43201);
+    $this->drupalGet('user/' . $account->uid);
+    $this->assertText('Your login session ended. Log in with User Access Hub again.');
+    $this->assertNoLink('Log out');
+
+    // Another person's session can't pass as Jo's.
+    $guard = new SessionGuard(useraccesshub_service('accounts'), new FakeClock(REQUEST_TIME), 3600);
+    $this->assertIdentical('not_hub', $guard->problem((int) $account->uid, ['sso' => REQUEST_TIME, 'sub' => self::SAM]));
+    $this->assertIdentical('not_hub', $guard->problem((int) $account->uid, ['sso' => 'now', 'sub' => self::JO]));
+    $this->assertIdentical('not_hub', $guard->problem((int) $account->uid, NULL));
+    $this->assertNull($guard->problem((int) $account->uid, ['sso' => REQUEST_TIME - 3600, 'sub' => self::JO]));
+    $this->assertNull($guard->problem(1, NULL), 'Unlinked accounts are left alone.');
+  }
+
+  /**
+   * A one-time login link, as drush uli makes, for now.
+   */
+  protected function oneTimeLoginUrl($uid) {
+    $account = user_load($uid, TRUE);
+    $timestamp = time();
+    return url("user/reset/$uid/$timestamp/" . user_pass_rehash($account->pass, $timestamp, $account->login, $uid, $account->mail) . '/login', ['absolute' => TRUE]);
+  }
+
+  /**
+   * Starts a login at /spoke/login; returns the state, nonce and cookie.
+   */
+  protected function start($returnTo) {
+    variable_set('simpletest_maximum_redirects', 0);
+    $this->drupalGet('spoke/login', ['query' => ['return_to' => $returnTo]]);
+    variable_del('simpletest_maximum_redirects');
+    $location = (string) $this->drupalGetHeader('location');
+    $this->assertIdentical(0, strpos($location, FakeHub::WWW . '/sso?'), "Sent to the hub: $location");
+    parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+    $this->assertIdentical(self::SITE, $query['site'] ?? NULL);
+    $this->assertIdentical($returnTo, $query['return_to'] ?? NULL);
+    $cookie = '';
+    foreach (explode("\n", $this->rawHeaders()) as $header) {
+      if (stripos($header, 'set-cookie: ' . SignIn::COOKIE . '=') === 0) {
+        $cookie = trim($header);
+      }
+    }
+    return [$query['state'] ?? '', $query['nonce'] ?? '', $cookie];
+  }
+
+  /**
+   * The last response's raw headers.
+   */
+  protected function rawHeaders() {
+    return implode("\n", $this->headers);
+  }
+
+  /**
+   * Posts the hub's form to /spoke/sso, as the browser does.
+   *
+   * The state cookie is Secure, and tests run over HTTP, so it's sent here
+   * as the browser would send it.
+   */
+  protected function post($state, $token) {
+    $this->curlExec([
+      CURLOPT_URL => url('spoke/sso', ['absolute' => TRUE]),
+      CURLOPT_POST => TRUE,
+      CURLOPT_POSTFIELDS => http_build_query(['state' => $state, 'token' => $token]),
+      CURLOPT_COOKIE => SignIn::COOKIE . '=' . rawurlencode($state),
+      CURLOPT_HTTPHEADER => [],
+    ]);
+    curl_setopt($this->curlHandle, CURLOPT_COOKIE, '');
+    $this->refreshVariables();
+  }
+
+  /**
+   * Makes a linked account's sessions older.
+   */
+  protected function ageSession($uid, $key, $seconds) {
+    foreach (db_query('SELECT sid, session FROM {sessions} WHERE uid = :uid', [':uid' => $uid]) as $row) {
+      $session = preg_replace_callback('/s:\d+:"' . $key . '";i:(\d+);/', function ($match) use ($key, $seconds) {
+        return 's:' . strlen($key) . ':"' . $key . '";i:' . ($match[1] - $seconds) . ';';
+      }, $row->session);
+      db_update('sessions')->fields(['session' => $session])->condition('sid', $row->sid)->execute();
+    }
+  }
+
+  /**
+   * Asserts a message was logged.
+   */
+  protected function assertLogged($text) {
+    $logged = [];
+    foreach (db_query("SELECT message, variables FROM {watchdog} WHERE type = 'useraccesshub'") as $row) {
+      $logged[] = html_entity_decode(strip_tags(format_string($row->message, unserialize($row->variables, ['allowed_classes' => FALSE]))), ENT_QUOTES);
+    }
+    $found = array_filter($logged, function ($message) use ($text) {
+      return strpos($message, $text) !== FALSE;
+    });
+    $this->assertTrue($found !== [], "Logged: $text");
+  }
+
+  /**
+   * This site's address, as the module sees it.
+   */
+  protected function origin() {
+    return strtolower($GLOBALS['base_root']);
+  }
+
+}
