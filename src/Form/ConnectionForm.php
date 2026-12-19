@@ -161,7 +161,7 @@ final class ConnectionForm extends FormBase {
       '#tag' => 'p',
       '#attributes' => ['class' => ['description']],
       '#value' => $this->t('Setting up sites from a deployment script? <a href=":docs">Connect with the API instead</a> (<code>drush config:set useraccesshub.settings site_id …</code>).', [
-        ':docs' => 'https://docs.useraccesshub.com/',
+        ':docs' => 'https://docs.useraccesshub.com/guides/install/#connecting-from-a-deployment-script',
       ]),
     ];
     return $form;
