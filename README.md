@@ -20,6 +20,8 @@ Each line of the module supports two Drupal core versions; Composer picks the ne
 | 7.x-2.x | 7 | 7.0 or later |
 | 1.0.x, 7.x-1.x | 7, 9, 10 and 11 | Unsupported: they use User Access Hub's version 1 protocol, which is switched off. |
 
+The 7.x-2.x and 8.x-2.x releases are on [GitHub](https://github.com/useraccesshub/drupal-module/releases); the others are on drupal.org.
+
 Version 2 of the protocol has no upgrade path for the connection: after updating from 1.x, run the database updates and connect the site again. The managed roles and the after-login path are kept.
 
 ## Requirements
