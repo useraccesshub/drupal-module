@@ -8,7 +8,9 @@
 
 ## Versions
 
-This is the 7.x-2.x line, for Drupal 7 on PHP 7.0 or later. The 3.x and 8.x-2.x lines are for later cores; see the project page.
+This is the 7.x-2.x line, for Drupal 7 on PHP 7.0 or later. The 3.x and 8.x-2.x lines are for later cores.
+
+Releases are on [GitHub](https://github.com/useraccesshub/drupal-module/releases): drupal.org doesn't take Drupal 7 releases any more.
 
 7.x-1.x used User Access Hub's version 1 protocol, which is switched off. Version 2 has no upgrade path for the connection: after updating from 7.x-1.x, run the database updates and connect the site again. The managed roles and the after-login path are kept.
 
@@ -20,7 +22,7 @@ This is the 7.x-2.x line, for Drupal 7 on PHP 7.0 or later. The 3.x and 8.x-2.x 
 
 ## Installation
 
-Install as you would any contributed module (see [Installing modules](https://www.drupal.org/docs/7/extend/installing-modules)), then go to **Configuration › People › User Access Hub**. The settings need the restricted permission *Administer User Access Hub*.
+Download the zip from GitHub and unzip it into `sites/all/modules` (see [Installing modules](https://www.drupal.org/docs/7/extend/installing-modules)), then go to **Configuration › People › User Access Hub**. The settings need the restricted permission *Administer User Access Hub*.
 
 1. On **Managed roles**, tick the roles the hub may give. Only this site can change the list.
 2. On **Connection**, click **Connect to User Access Hub**. A group owner approves the site in the hub.
