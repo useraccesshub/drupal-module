@@ -57,14 +57,19 @@ services:
   useraccesshub.sessions:
     class: Drupal\useraccesshub\Sessions
     arguments: ['@session_manager']
+  useraccesshub.logouts:
+    class: Drupal\useraccesshub\Logouts
+    arguments: ['@database', '@keyvalue', '@logger.channel.useraccesshub']
+  Drupal\useraccesshub\Logouts:
+    alias: useraccesshub.logouts
   useraccesshub.sign_in:
     class: Drupal\useraccesshub\SignIn
-    arguments: ['@useraccesshub.connection', '@useraccesshub.connector', '@useraccesshub.token_verifier', '@useraccesshub.accounts', '@keyvalue.expirable', '@config.factory', '@useraccesshub.clock', '@logger.channel.useraccesshub']
+    arguments: ['@useraccesshub.connection', '@useraccesshub.connector', '@useraccesshub.token_verifier', '@useraccesshub.accounts', '@keyvalue.expirable', '@config.factory', '@useraccesshub.clock', '@logger.channel.useraccesshub', '@useraccesshub.logouts']
   Drupal\useraccesshub\SignIn:
     alias: useraccesshub.sign_in
   useraccesshub.session_guard:
     class: Drupal\useraccesshub\EventSubscriber\SessionGuard
-    arguments: ['@current_user', '@useraccesshub.accounts', '@config.factory', '@useraccesshub.sessions', '@useraccesshub.clock', '@logger.channel.useraccesshub']
+    arguments: ['@current_user', '@useraccesshub.accounts', '@config.factory', '@useraccesshub.sessions', '@useraccesshub.clock', '@logger.channel.useraccesshub', '@useraccesshub.logouts']
     tags:
       - { name: event_subscriber }
   useraccesshub.packages:
