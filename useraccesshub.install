@@ -104,6 +104,7 @@ function useraccesshub_uninstall(): void {
     \Drupal::messenger()->addWarning($message);
   }
   \Drupal::service('useraccesshub.disconnect')->forget();
+  \Drupal::service('useraccesshub.logouts')->forget();
   \Drupal::state()->deleteMultiple([KeySet::STATE_RETRY]);
   \Drupal::keyValueExpirable(TokenVerifier::JTI_COLLECTION)->deleteAll();
   \Drupal::cache()->delete(KeySet::CID);

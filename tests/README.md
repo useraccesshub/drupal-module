@@ -30,7 +30,8 @@ to that host without the network:
 SSO tokens and hub-to-site requests. A token from another `FakeHub`
 stands in for a forgery.
 
-Shared helpers (`FakeHub`, `FakeTime`, `LegacySchema`) live in
+Shared helpers (`FakeHub`, `FakeTime`, `LegacySchema`,
+`SessionRowsTrait`) live in
 `tests/src/Traits`: before Drupal 10.3, core's test bootstrap registers
 only the suite folders and `Traits` for a module's tests.
 

@@ -84,6 +84,13 @@ final class SignIn {
   private $logger;
 
   /**
+   * The emergency stop.
+   *
+   * @var \Drupal\useraccesshub\Logouts
+   */
+  private $logouts;
+
+  /**
    * The state cookie.
    */
   public const COOKIE = 'useraccesshub_state';
@@ -113,7 +120,7 @@ final class SignIn {
    */
   public const MAX_CHANGES = 200;
 
-  public function __construct(Connection $connection, Connector $connector, TokenVerifier $verifier, Accounts $accounts, KeyValueExpirableFactoryInterface $keyValue, ConfigFactoryInterface $configFactory, TimeInterface $time, LoggerInterface $logger) {
+  public function __construct(Connection $connection, Connector $connector, TokenVerifier $verifier, Accounts $accounts, KeyValueExpirableFactoryInterface $keyValue, ConfigFactoryInterface $configFactory, TimeInterface $time, LoggerInterface $logger, Logouts $logouts) {
     $this->connection = $connection;
     $this->connector = $connector;
     $this->verifier = $verifier;
@@ -122,6 +129,7 @@ final class SignIn {
     $this->configFactory = $configFactory;
     $this->time = $time;
     $this->logger = $logger;
+    $this->logouts = $logouts;
   }
 
   /**
@@ -161,8 +169,9 @@ final class SignIn {
   /**
    * Finishes a sign-in from the hub's POST.
    *
-   * @return array{account: \Drupal\user\UserInterface, return_to: string, sub: string}
-   *   The account to log in, where to go, and the hub user.
+   * @return array{account: \Drupal\user\UserInterface, return_to: string, sub: string, iat: int}
+   *   The account to log in, where to go, the hub user, and when the hub
+   *   issued the token.
    *
    * @throws \Drupal\useraccesshub\SignInRefused
    */
@@ -195,6 +204,15 @@ final class SignIn {
       throw new SignInRefused('invalid', "The login from User Access Hub couldn't be checked. Try again, and if it keeps happening, ask a site administrator to look at the checks on the User Access Hub settings page.");
     }
 
+    // An emergency stop this site wasn't told about: end the old sessions
+    // before the new one starts. A token from before a stop is refused.
+    if (isset($claims['logout_before'])) {
+      $this->logouts->apply($claims['logout_before'], $claims['iat']);
+    }
+    if ($this->logouts->covers($claims['iat'])) {
+      throw new SignInRefused('logged_out', 'Everyone was logged out of this site while you were logging in. Try again.');
+    }
+
     // Changes waiting for this environment, the person's own included,
     // then the person's current state from the token.
     $changes = is_array($claims['changes'] ?? NULL) ? array_slice($claims['changes'], 0, self::MAX_CHANGES) : [];
@@ -204,7 +222,12 @@ final class SignIn {
       }
     }
     $account = $this->accounts->signIn($claims);
-    return ['account' => $account, 'return_to' => (string) $started['return_to'], 'sub' => (string) $claims['sub']];
+    return [
+      'account' => $account,
+      'return_to' => (string) $started['return_to'],
+      'sub' => (string) $claims['sub'],
+      'iat' => $claims['iat'],
+    ];
   }
 
   /**

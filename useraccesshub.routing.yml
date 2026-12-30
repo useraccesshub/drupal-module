@@ -93,6 +93,17 @@ useraccesshub.api_notifications:
   options:
     no_cache: TRUE
 
+useraccesshub.api_logout:
+  path: /spoke/api/logout
+  defaults:
+    _controller: '\Drupal\useraccesshub\Controller\SpokeApiController::logout'
+  methods: [POST]
+  requirements:
+    # Checked by the signed JWT, not by an account.
+    _access: 'TRUE'
+  options:
+    no_cache: TRUE
+
 useraccesshub.api_packages:
   path: /spoke/api/packages
   defaults:
