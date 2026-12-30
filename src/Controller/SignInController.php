@@ -96,10 +96,12 @@ final class SignInController extends ControllerBase {
       $this->sessions->logout();
     }
     $this->sessions->login($result['account']);
-    // Mark the session as created by the hub, for the session guard.
+    // Mark the session as created by the hub, for the session guard. The
+    // token's iat is on the hub's clock, for the emergency stop.
     $request->getSession()->set(SignIn::SESSION_KEY, [
       'sso' => $this->time->getCurrentTime(),
       'sub' => $result['sub'],
+      'iat' => $result['iat'],
     ]);
     $this->getLogger('useraccesshub')->notice('Logged in @name (uid @uid) through User Access Hub.', [
       '@name' => $result['account']->getAccountName(),

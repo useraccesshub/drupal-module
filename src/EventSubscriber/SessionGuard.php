@@ -11,6 +11,7 @@ use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
 use Drupal\useraccesshub\Accounts;
+use Drupal\useraccesshub\Logouts;
 use Drupal\useraccesshub\Sessions;
 use Drupal\useraccesshub\SignIn;
 use Psr\Log\LoggerInterface;
@@ -26,6 +27,7 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * Checked on every request, after authentication and its route filter: a
  * linked account must be in a session marked by the hub's sign-in (within
  * the Login tab's longest session) or by break-glass (within an hour).
+ * A hub session from before an emergency stop is over too (see Logouts).
  * Anything else, such as a session from before the account was linked or
  * one made by another login module, is logged out. Session-less logins
  * (Basic Auth, tokens) are refused for linked accounts.
@@ -77,6 +79,13 @@ final class SessionGuard implements EventSubscriberInterface {
    */
   private $logger;
 
+  /**
+   * The emergency stop.
+   *
+   * @var \Drupal\useraccesshub\Logouts
+   */
+  private $logouts;
+
   use StringTranslationTrait;
 
   /**
@@ -94,13 +103,14 @@ final class SessionGuard implements EventSubscriberInterface {
    */
   const SIGN_IN_ROUTES = ['useraccesshub.sso_start', 'useraccesshub.sso', 'user.logout', 'user.logout.confirm'];
 
-  public function __construct(AccountProxyInterface $currentUser, Accounts $accounts, ConfigFactoryInterface $configFactory, Sessions $sessions, TimeInterface $time, LoggerInterface $logger) {
+  public function __construct(AccountProxyInterface $currentUser, Accounts $accounts, ConfigFactoryInterface $configFactory, Sessions $sessions, TimeInterface $time, LoggerInterface $logger, Logouts $logouts) {
     $this->currentUser = $currentUser;
     $this->accounts = $accounts;
     $this->configFactory = $configFactory;
     $this->sessions = $sessions;
     $this->time = $time;
     $this->logger = $logger;
+    $this->logouts = $logouts;
   }
 
   /**
@@ -198,7 +208,7 @@ final class SessionGuard implements EventSubscriberInterface {
     if (is_array($mark) && is_int($mark['sso'] ?? NULL) && ($mark['sub'] ?? NULL) === $sub) {
       $lifetime = $this->configFactory->get('useraccesshub.settings')->get('session_lifetime');
       $lifetime = is_int($lifetime) && $lifetime > 0 ? $lifetime : 43200;
-      return $now - $mark['sso'] > $lifetime ? 'ended' : NULL;
+      return $now - $mark['sso'] > $lifetime || $this->logouts->covers($mark['iat'] ?? NULL) ? 'ended' : NULL;
     }
     if (is_array($mark) && is_int($mark['break_glass'] ?? NULL)) {
       return $now - $mark['break_glass'] > self::BREAK_GLASS_LIFETIME ? 'break_glass' : NULL;
