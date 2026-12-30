@@ -10,6 +10,7 @@ use Drupal\useraccesshub\Checks;
 use Drupal\useraccesshub\Connection;
 use Drupal\useraccesshub\Jwt\InvalidToken;
 use Drupal\useraccesshub\Jwt\TokenVerifier;
+use Drupal\useraccesshub\Logouts;
 use Drupal\useraccesshub\ManagedRoles;
 use Drupal\useraccesshub\Packages;
 use Psr\Log\LoggerInterface;
@@ -46,6 +47,7 @@ final class SpokeApiController extends ControllerBase {
     private readonly Accounts $accounts,
     private readonly Packages $packages,
     private readonly LoggerInterface $logger,
+    private readonly Logouts $logouts,
   ) {}
 
   /**
@@ -60,6 +62,7 @@ final class SpokeApiController extends ControllerBase {
       $container->get('useraccesshub.accounts'),
       $container->get('useraccesshub.packages'),
       $container->get('logger.channel.useraccesshub'),
+      $container->get('useraccesshub.logouts'),
     );
   }
 
@@ -108,6 +111,22 @@ final class SpokeApiController extends ControllerBase {
       }
       $this->checks->recordMessage('notification');
       return new JsonResponse(['received' => count($changes), 'applied' => $applied]);
+    });
+  }
+
+  /**
+   * An emergency stop: logs out everyone the hub logged in (§9).
+   *
+   * The body is {"before": <a time on the hub's clock>}.
+   */
+  public function logout(Request $request): JsonResponse {
+    return $this->handle($request, 'logout', function (array $body, array $claims): JsonResponse {
+      $ended = $this->logouts->apply($body['before'] ?? NULL, $claims['iat']);
+      if ($ended === NULL) {
+        return $this->error(400, 'invalid_body', 'Send before as a Unix time that has passed.');
+      }
+      $this->checks->recordMessage('logout');
+      return new JsonResponse(['ended' => $ended]);
     });
   }
 

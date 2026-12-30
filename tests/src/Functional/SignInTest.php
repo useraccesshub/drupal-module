@@ -110,6 +110,101 @@ final class SignInTest extends HubTestBase {
   }
 
   /**
+   * An emergency stop logs people out, but not of break-glass.
+   */
+  public function testLogout(): void {
+    $now = time();
+    [$state, $nonce] = $this->start('/user');
+    $this->post($state, $this->hub->sso($this->origin(), self::SITE, $nonce, ['iat' => $now - 10, 'exp' => $now + 50] + $this->jo()));
+    $account = $this->account();
+    $this->assertSession()->addressEquals('user/' . $account->id());
+
+    $this->assertSame(['ended' => 1], $this->sendLogout($now - 5));
+    $this->drupalGet('user/' . $account->id() . '/edit');
+    $this->assertSession()->pageTextContains('Access denied');
+    $this->assertSame(['ended' => 0], $this->sendLogout($now - 5), 'Sent again.');
+    $this->assertStringContainsString('User Access Hub logged everyone out', implode("\n", $this->logged()));
+
+    // A token from before it is refused; a later one works, and the same
+    // message arriving late leaves it alone.
+    [$state, $nonce] = $this->start('/user');
+    $this->post($state, $this->hub->sso($this->origin(), self::SITE, $nonce, ['iat' => $now - 5, 'exp' => $now + 50] + $this->jo()));
+    $this->assertSession()->pageTextContains('Everyone was logged out of this site while you were logging in. Try again.');
+    [$state, $nonce] = $this->start('/user');
+    $this->post($state, $this->hub->sso($this->origin(), self::SITE, $nonce, ['iat' => $now - 4, 'exp' => $now + 50] + $this->jo()));
+    $this->assertSession()->addressEquals('user/' . $account->id());
+    $this->assertSame(['ended' => 0], $this->sendLogout($now - 5));
+    $this->drupalGet('user/' . $account->id() . '/edit');
+    $this->assertSession()->pageTextContains('This account logs in through User Access Hub.');
+
+    // A stop the site wasn't told about: the next login ends the old one,
+    // in the same browser, and starts its own.
+    [$state, $nonce] = $this->startLoggedIn($account);
+    $claims = ['logout_before' => $now - 1, 'iat' => $now, 'exp' => $now + 60];
+    $this->post($state, $this->hub->sso($this->origin(), self::SITE, $nonce, $claims + $this->jo()));
+    $this->assertSession()->addressEquals('user/' . $account->id());
+    $this->assertSame(1, $this->countSessions((int) $account->id()));
+
+    // Break-glass goes on working. (Its link depends on the last login.)
+    $this->drupalLogout();
+    $this->container->get('entity_type.manager')->getStorage('user')->resetCache();
+    $account = $this->account();
+    $this->drupalGet($this->oneTimeLoginUrl($account));
+    $this->assertSame(['ended' => 0], $this->sendLogout(time()));
+    $this->drupalGet('user/' . $account->id() . '/edit');
+    $this->assertSession()->pageTextContains('This account logs in through User Access Hub.');
+    $this->assertTrue($account->isActive());
+  }
+
+  /**
+   * Starts a login elsewhere while this browser is still logged in.
+   *
+   * Someone already logged in is sent on by /spoke/login, so the start is
+   * made without their session.
+   *
+   * @return array{0: string, 1: string}
+   *   The state and nonce sent to the hub.
+   */
+  private function startLoggedIn(UserInterface $account): array {
+    $this->assertSame(1, $this->countSessions((int) $account->id()));
+    $name = $this->getSessionName();
+    $value = (string) $this->getSession()->getCookie($name);
+    $this->getSession()->setCookie($name, NULL);
+    $started = $this->start('/user');
+    $this->getSession()->setCookie($name, $value);
+    return $started;
+  }
+
+  /**
+   * How many sessions an account has.
+   */
+  private function countSessions(int $uid): int {
+    return (int) $this->container->get('database')->select('sessions', 's')->condition('uid', $uid)->countQuery()->execute()->fetchField();
+  }
+
+  /**
+   * The hub's logout message.
+   *
+   * @return array<string, mixed>
+   *   The answer.
+   */
+  private function sendLogout(int $before): array {
+    $body = (string) json_encode(['before' => $before]);
+    $url = $this->buildUrl('spoke/api/logout');
+    $path = (string) parse_url($url, PHP_URL_PATH);
+    $response = $this->getHttpClient()->request('POST', $url, [
+      'headers' => [
+        'Authorization' => $this->hub->authorization('logout', $this->origin(), self::SITE, $path, $body),
+        'Content-Type' => 'application/json',
+      ],
+      'body' => $body,
+      'http_errors' => FALSE,
+    ]);
+    $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+    return json_decode((string) $response->getBody(), TRUE);
+  }
+
+  /**
    * Starts a login at /spoke/login; returns the state and nonce.
    *
    * @return array{0: string, 1: string}
