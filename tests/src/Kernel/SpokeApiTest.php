@@ -91,7 +91,7 @@ final class SpokeApiTest extends KernelTestBase {
     $checks = new Checks($connection, $keySet, $c->get('useraccesshub.origins'), $c->get('state'), $this->clock, $c->get('date.formatter'), $c->get('string_translation'));
     $accounts = $c->get('useraccesshub.accounts');
     $packages = $c->get('useraccesshub.packages');
-    $this->controller = new SpokeApiController($verifier, $connection, $roles, $checks, $accounts, $packages, new NullLogger());
+    $this->controller = new SpokeApiController($verifier, $connection, $roles, $checks, $accounts, $packages, new NullLogger(), $c->get('useraccesshub.logouts'));
   }
 
   /**
@@ -164,6 +164,25 @@ final class SpokeApiTest extends KernelTestBase {
       $response = $this->controller->notifications($this->request('notify', $bad));
       $this->assertSame(400, $response->getStatusCode());
     }
+  }
+
+  /**
+   * An emergency stop's logout.
+   */
+  public function testLogout(): void {
+    $now = $this->clock->now;
+    foreach (['{}', '{"before":"soon"}', '{"before":' . ($now + 3600) . '}'] as $bad) {
+      $this->assertError(400, 'invalid_body', $this->controller->logout($this->request('logout', $bad)));
+    }
+    $this->assertError(401, 'invalid_token', $this->controller->logout($this->request('notify', '{"before":1}', NULL, '/spoke/api/logout')));
+    $logouts = $this->container->get('useraccesshub.logouts');
+    $this->assertFalse($logouts->covers(1));
+
+    $response = $this->controller->logout($this->request('logout', '{"before":' . $now . '}'));
+    $this->assertSame(200, $response->getStatusCode());
+    $this->assertSame(['ended' => 0], $this->json($response));
+    $this->assertTrue($logouts->covers($now));
+    $this->assertSame('logout', $this->container->get('state')->get(Checks::STATE_LAST_MESSAGE)['type']);
   }
 
   /**

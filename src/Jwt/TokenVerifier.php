@@ -44,6 +44,7 @@ final class TokenVerifier {
     'verify' => 'uah-verify+jwt',
     'roles' => 'uah-roles+jwt',
     'packages' => 'uah-packages+jwt',
+    'logout' => 'uah-logout+jwt',
   ];
 
   /**

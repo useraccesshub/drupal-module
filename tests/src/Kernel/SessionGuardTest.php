@@ -94,6 +94,23 @@ final class SessionGuardTest extends KernelTestBase {
   }
 
   /**
+   * A session from before everyone was logged out ends; break-glass doesn't.
+   */
+  public function testLoggedOut(): void {
+    $before = $this->clock->now - 100;
+    $this->container->get('useraccesshub.logouts')->apply($before, $before);
+    $mark = ['sso' => $this->clock->now, 'sub' => self::JO];
+    foreach ([$mark, $mark + ['iat' => $before]] as $old) {
+      $event = $this->guard($this->linked, $old);
+      $this->assertInstanceOf(RedirectResponse::class, $event->getResponse(), (string) json_encode($old));
+      $this->assertStringContainsString('useraccesshub=ended', $event->getResponse()->headers->get('Location') ?? '');
+      $this->assertTrue($this->container->get('current_user')->isAnonymous());
+    }
+    $this->assertNull($this->guard($this->linked, $mark + ['iat' => $before + 1])->getResponse());
+    $this->assertNull($this->guard($this->linked, ['break_glass' => $this->clock->now - 200])->getResponse());
+  }
+
+  /**
    * Sessions not made by the hub are ended; another sub's mark doesn't count.
    */
   public function testOtherSessions(): void {
@@ -229,6 +246,7 @@ final class SessionGuardTest extends KernelTestBase {
       $this->container->get('useraccesshub.sessions'),
       $this->clock,
       new NullLogger(),
+      $this->container->get('useraccesshub.logouts'),
     );
     $guard->onRequest($event);
     return $event;

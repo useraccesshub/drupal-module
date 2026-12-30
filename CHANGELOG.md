@@ -3,6 +3,7 @@
 ## User Access Hub 3.3.0, unreleased
 
 - The 3.3 line: User Access Hub's version 2 protocol for Drupal 11 and 12, on PHP 8.3 or later.
+- When logins are stopped in the hub (the emergency stop), everyone who logged in through it is logged out of the site. Local accounts and one-time links aren't affected.
 - Removed version 1's on/off switch, API key, public key, handshake endpoint and drush commands, default role, "allow local login", matching by email alone and the hard-coded hub address.
 - The permission is now *Administer User Access Hub* (`administer user access hub`).
 

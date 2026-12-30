@@ -98,6 +98,7 @@ final class SignInTest extends KernelTestBase {
       $c->get('config.factory'),
       $this->clock,
       new NullLogger(),
+      $c->get('useraccesshub.logouts'),
     );
   }
 
@@ -126,6 +127,7 @@ final class SignInTest extends KernelTestBase {
     $this->assertSame('Jo Bloggs', $result['account']->getAccountName());
     $this->assertTrue($result['account']->hasRole('editor'));
     $this->assertSame('/node/7?x=1', $result['return_to'], 'The stored return_to, not the posted one.');
+    $this->assertSame($this->clock->now, $result['iat']);
 
     // The state was used.
     $this->assertRefused('expired', $this->post($query['state'], $this->token(['nonce' => $query['nonce']])));
@@ -208,6 +210,33 @@ final class SignInTest extends KernelTestBase {
     $storage = $this->container->get('entity_type.manager')->getStorage('user');
     $storage->resetCache();
     $this->assertFalse($storage->load($sam->id())?->isActive(), 'Sam was removed.');
+  }
+
+  /**
+   * An emergency stop: from the token, or already known.
+   */
+  public function testLoggedOut(): void {
+    $now = $this->clock->now;
+    $logouts = $this->container->get('useraccesshub.logouts');
+    // A stop this site wasn't told about comes with the next login.
+    [$state, $nonce] = $this->started();
+    $this->signIn->finish($this->post($state, $this->token(['nonce' => $nonce, 'logout_before' => $now - 1])));
+    $this->assertTrue($logouts->covers($now - 1));
+    $this->assertFalse($logouts->covers($now), 'The new login isn\'t ended.');
+
+    // One that isn't valid is ignored.
+    [$state, $nonce] = $this->started();
+    $this->signIn->finish($this->post($state, $this->token(['nonce' => $nonce, 'logout_before' => $now + 9999])));
+    $this->assertFalse($logouts->covers($now));
+
+    // A token from just before the stop is no use after it.
+    $logouts->apply($now, $now);
+    [$state, $nonce] = $this->started();
+    $changes = [['sub' => self::JO, 'version' => 2, 'blocked' => TRUE]];
+    $this->assertRefused('logged_out', $this->post($state, $this->token(['nonce' => $nonce, 'changes' => $changes])));
+    $this->clock->now++;
+    [$state, $nonce] = $this->started();
+    $this->signIn->finish($this->post($state, $this->token(['nonce' => $nonce])));
   }
 
   /**
