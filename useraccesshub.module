@@ -15,6 +15,7 @@ use Drupal\useraccesshub\Connection;
 use Drupal\useraccesshub\Disconnect;
 use Drupal\useraccesshub\Jwt\TokenVerifier;
 use Drupal\useraccesshub\KeySet;
+use Drupal\useraccesshub\Logouts;
 use Drupal\useraccesshub\ManagedRoles;
 use Drupal\useraccesshub\Packages;
 use Drupal\useraccesshub\SessionGuard;
@@ -57,7 +58,7 @@ function _useraccesshub_autoload($class) {
  * @param string $name
  *   The service: settings, clock, connection, origins, key_set,
  *   token_verifier, managed_roles, connector, checks, sessions, accounts,
- *   sign_in, session_guard, packages, spoke_api or disconnect.
+ *   sign_in, session_guard, packages, spoke_api, logouts or disconnect.
  *
  * @return object
  *   The service.
@@ -111,11 +112,11 @@ function useraccesshub_service($name) {
         break;
 
       case 'sign_in':
-        $services[$name] = new SignIn(useraccesshub_service('connection'), useraccesshub_service('connector'), useraccesshub_service('token_verifier'), useraccesshub_service('accounts'), useraccesshub_service('settings'), useraccesshub_service('clock'));
+        $services[$name] = new SignIn(useraccesshub_service('connection'), useraccesshub_service('connector'), useraccesshub_service('token_verifier'), useraccesshub_service('accounts'), useraccesshub_service('settings'), useraccesshub_service('clock'), useraccesshub_service('logouts'));
         break;
 
       case 'session_guard':
-        $services[$name] = new SessionGuard(useraccesshub_service('accounts'), useraccesshub_service('clock'), useraccesshub_session_lifetime());
+        $services[$name] = new SessionGuard(useraccesshub_service('accounts'), useraccesshub_service('clock'), useraccesshub_session_lifetime(), useraccesshub_service('logouts'));
         break;
 
       case 'packages':
@@ -123,7 +124,11 @@ function useraccesshub_service($name) {
         break;
 
       case 'spoke_api':
-        $services[$name] = new SpokeApi(useraccesshub_service('token_verifier'), useraccesshub_service('connection'), useraccesshub_service('managed_roles'), useraccesshub_service('checks'), useraccesshub_service('accounts'), useraccesshub_service('packages'));
+        $services[$name] = new SpokeApi(useraccesshub_service('token_verifier'), useraccesshub_service('connection'), useraccesshub_service('managed_roles'), useraccesshub_service('checks'), useraccesshub_service('accounts'), useraccesshub_service('packages'), useraccesshub_service('logouts'));
+        break;
+
+      case 'logouts':
+        $services[$name] = new Logouts(useraccesshub_service('settings'));
         break;
 
       case 'disconnect':
@@ -206,7 +211,14 @@ function useraccesshub_menu() {
     'type' => MENU_CALLBACK,
     'file' => 'useraccesshub.pages.inc',
   ];
-  foreach (['verify' => 'verify', 'roles' => 'roles', 'notifications' => 'notify', 'packages' => 'packages'] as $path => $message) {
+  $endpoints = [
+    'verify' => 'verify',
+    'roles' => 'roles',
+    'notifications' => 'notify',
+    'packages' => 'packages',
+    'logout' => 'logout',
+  ];
+  foreach ($endpoints as $path => $message) {
     $items['spoke/api/' . $path] = [
       'page callback' => 'useraccesshub_api',
       'page arguments' => [$message],

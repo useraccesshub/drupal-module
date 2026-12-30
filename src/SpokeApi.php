@@ -68,15 +68,23 @@ final class SpokeApi {
   private $packages;
 
   /**
+   * The emergency stop.
+   *
+   * @var \Drupal\useraccesshub\Logouts
+   */
+  private $logouts;
+
+  /**
    * Builds the endpoints.
    */
-  public function __construct(TokenVerifier $verifier, Connection $connection, ManagedRoles $managedRoles, Checks $checks, Accounts $accounts, Packages $packages) {
+  public function __construct(TokenVerifier $verifier, Connection $connection, ManagedRoles $managedRoles, Checks $checks, Accounts $accounts, Packages $packages, Logouts $logouts) {
     $this->verifier = $verifier;
     $this->connection = $connection;
     $this->managedRoles = $managedRoles;
     $this->checks = $checks;
     $this->accounts = $accounts;
     $this->packages = $packages;
+    $this->logouts = $logouts;
   }
 
   /**
@@ -85,7 +93,7 @@ final class SpokeApi {
    * @param array{method: string, uri: string, origin: string, body: string, authorization: string} $request
    *   The request, as TokenVerifier::currentRequest() gives it.
    * @param string $message
-   *   The endpoint: verify, roles, notify or packages.
+   *   The endpoint: verify, roles, notify, packages or logout.
    *
    * @return array{0: int, 1: array<string, mixed>}
    *   The status and the JSON answer.
@@ -98,7 +106,7 @@ final class SpokeApi {
       return $this->error(413, 'too_large', 'The body is too large.');
     }
     try {
-      $this->verifier->verifyRequest($request, TokenVerifier::TYPES[$message]);
+      $claims = $this->verifier->verifyRequest($request, TokenVerifier::TYPES[$message]);
     }
     catch (InvalidToken $e) {
       if (in_array($e->reason, ['not_connected', 'wrong_site'], TRUE)) {
@@ -129,6 +137,9 @@ final class SpokeApi {
 
       case 'notify':
         return $this->notifications($body);
+
+      case 'logout':
+        return $this->logout($body, $claims['iat']);
 
       default:
         $this->checks->recordMessage('package report');
@@ -174,6 +185,23 @@ final class SpokeApi {
     }
     $this->checks->recordMessage('notification');
     return [200, ['received' => count($changes), 'applied' => $applied]];
+  }
+
+  /**
+   * An emergency stop: logs out everyone the hub logged in (§9).
+   *
+   * The body is {"before": <a time on the hub's clock>}.
+   *
+   * @return array{0: int, 1: array<string, mixed>}
+   *   The status and the JSON answer.
+   */
+  private function logout(array $body, int $issued): array {
+    $ended = $this->logouts->apply($body['before'] ?? NULL, $issued);
+    if ($ended === NULL) {
+      return $this->error(400, 'invalid_body', 'Send before as a Unix time that has passed.');
+    }
+    $this->checks->recordMessage('logout');
+    return [200, ['ended' => $ended]];
   }
 
   /**

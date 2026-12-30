@@ -610,12 +610,71 @@ class UserAccessHubLoginTestCase extends UserAccessHubSsoTestBase {
     $this->assertNoLink('Log out');
 
     // Another person's session can't pass as Jo's.
-    $guard = new SessionGuard(useraccesshub_service('accounts'), new FakeClock(REQUEST_TIME), 3600);
+    $guard = new SessionGuard(useraccesshub_service('accounts'), new FakeClock(REQUEST_TIME), 3600, useraccesshub_service('logouts'));
     $this->assertIdentical('not_hub', $guard->problem((int) $account->uid, ['sso' => REQUEST_TIME, 'sub' => self::SAM]));
     $this->assertIdentical('not_hub', $guard->problem((int) $account->uid, ['sso' => 'now', 'sub' => self::JO]));
     $this->assertIdentical('not_hub', $guard->problem((int) $account->uid, NULL));
     $this->assertNull($guard->problem((int) $account->uid, ['sso' => REQUEST_TIME - 3600, 'sub' => self::JO]));
     $this->assertNull($guard->problem(1, NULL), 'Unlinked accounts are left alone.');
+  }
+
+  /**
+   * An emergency stop logs people out, but not of break-glass.
+   */
+  public function testLogout() {
+    $now = time();
+    $expires = ['exp' => $now + 200];
+    list($state, $nonce) = $this->start('/user');
+    $this->post($state, $this->hub->sso($this->origin(), self::SITE, $nonce, $this->jo(['iat' => $now - 10] + $expires)));
+    $this->assertLink('Log out');
+    $uid = user_load_by_name('Jo Bloggs')->uid;
+    $logouts = useraccesshub_service('logouts');
+    $this->assertIdentical(1, $logouts->apply($now - 5, $now));
+    $this->drupalGet('user');
+    $this->assertNoLink('Log out');
+    $this->assertLogged('User Access Hub logged everyone out');
+
+    // A token from before it is refused; a later one works.
+    list($state, $nonce) = $this->start('/user');
+    $this->post($state, $this->hub->sso($this->origin(), self::SITE, $nonce, $this->jo(['iat' => $now - 5] + $expires)));
+    $this->assertText('Everyone was logged out of this site while you were logging in. Try again.');
+    $this->assertNoLink('Log out');
+    list($state, $nonce) = $this->start('/user');
+    $this->post($state, $this->hub->sso($this->origin(), self::SITE, $nonce, $this->jo(['iat' => $now - 4] + $expires)));
+    $this->assertLink('Log out');
+    $this->assertIdentical(0, $logouts->apply($now - 5, $now + 60), 'A late message.');
+
+    // A session the message missed ends at its next request.
+    $kept = db_query('SELECT session FROM {sessions} WHERE uid = :uid', [':uid' => $uid])->fetchField();
+    $this->assertTrue(strpos($kept, 's:3:"iat";i:' . ($now - 4) . ';') !== FALSE, $kept);
+    db_update('sessions')->fields(['session' => str_replace('i:' . ($now - 4) . ';', 'i:' . ($now - 6) . ';', $kept)])->condition('uid', $uid)->execute();
+    $this->drupalGet('user/' . $uid);
+    $this->assertText('Your login session ended. Log in with User Access Hub again.');
+    $this->assertNoLink('Log out');
+
+    // A stop the site wasn't told about: the next login ends the old one,
+    // here in the same browser, and starts its own.
+    list($state, $nonce) = $this->start('/user');
+    $this->post($state, $this->hub->sso($this->origin(), self::SITE, $nonce, $this->jo(['iat' => $now - 4] + $expires)));
+    $this->assertLink('Log out');
+    // Not start(): /spoke/login sends someone already logged in on.
+    $start = useraccesshub_service('sign_in')->start($this->origin(), '/user');
+    parse_str((string) parse_url($start['url'], PHP_URL_QUERY), $query);
+    $claims = ['iat' => $now, 'logout_before' => $now - 1] + $expires;
+    $this->post($start['state'], $this->hub->sso($this->origin(), self::SITE, $query['nonce'], $this->jo($claims)));
+    $this->assertLink('Log out');
+    $this->drupalGet('user');
+    $this->assertLink('Log out');
+    $this->assertEqual(1, db_query('SELECT COUNT(*) FROM {sessions} WHERE uid = :uid', [':uid' => $uid])->fetchField());
+    $this->assertTrue($logouts->covers($now - 1));
+    $this->assertFalse($logouts->covers($now));
+
+    // Break-glass goes on working.
+    $this->drupalLogout();
+    $this->drupalGet($this->oneTimeLoginUrl($uid));
+    $this->assertIdentical(0, $logouts->apply(time(), time()));
+    $this->drupalGet('user');
+    $this->assertLink('Log out');
   }
 
   /**

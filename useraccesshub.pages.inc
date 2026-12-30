@@ -57,6 +57,8 @@ function useraccesshub_sso() {
   $_SESSION[SignIn::SESSION_KEY] = [
     'sso' => useraccesshub_service('clock')->getCurrentTime(),
     'sub' => $result['sub'],
+    // On the hub's clock, for the emergency stop.
+    'iat' => $result['iat'],
   ];
   watchdog('useraccesshub', 'Logged in @name (uid @uid) through User Access Hub.', [
     '@name' => $result['account']->name,
@@ -107,7 +109,7 @@ function _useraccesshub_state_cookie($value, $expires) {
  * Page callback: an endpoint the hub calls, answered in JSON.
  *
  * @param string $message
- *   The endpoint: verify, roles, notify or packages.
+ *   The endpoint: verify, roles, notify, packages or logout.
  */
 function useraccesshub_api($message) {
   drupal_page_is_cacheable(FALSE);

@@ -6,7 +6,8 @@
 - Connect with a button, approved in the hub: no API key or public key on the site. The site checks tokens against the hub's published keys.
 - Log in with User Access Hub on the login page and block; accounts are linked to hub users, converted by email or created, with only the managed roles changed.
 - A session guard for linked accounts: hub sessions end after the Login tab's length; a one-time login link (`drush uli`) is break-glass for an hour. No password logins or reset emails for linked accounts.
-- The hub's signed endpoints under `/spoke/api/`: verify, roles, notifications and packages.
+- The hub's signed endpoints under `/spoke/api/`: verify, roles, notifications, packages and logout.
+- When logins are stopped in the hub (the emergency stop), everyone who logged in through it is logged out of the site. Local accounts and one-time links aren't affected.
 - Checks on the Connection tab and the Status report, run hourly on cron; settings changes, logins and account changes in Recent log messages.
 - Disconnect, and `drush uah-disconnect`, ask what happens to the linked accounts.
 - Removed: the handshake endpoint, its Drush commands, the default role and the API key.

@@ -133,6 +133,67 @@ class UserAccessHubSpokeApiTestCase extends DrupalWebTestCase {
   }
 
   /**
+   * An emergency stop ends the sessions the hub made, and only those.
+   */
+  public function testLogout() {
+    $jo = useraccesshub_service('accounts')->signIn([
+      'sub' => self::JO,
+      'email' => 'jo@example.com',
+      'name' => 'Jo',
+      'version' => 1,
+    ]);
+    $local = $this->drupalCreateUser();
+    $now = time();
+    // The site's own clock (sso) is an hour out, which doesn't matter.
+    $mark = ['sso' => $now + 3600, 'sub' => self::JO];
+    $sessions = [
+      'before' => [$jo->uid, $mark + ['iat' => $now - 11]],
+      'same' => [$jo->uid, $mark + ['iat' => $now - 10]],
+      'after' => [$jo->uid, $mark + ['iat' => $now - 9]],
+      'unknown' => [$jo->uid, $mark],
+      'glass' => [$jo->uid, ['break_glass' => $now - 60]],
+      'local' => [$local->uid, NULL],
+      'unlinked' => [$local->uid, $mark + ['iat' => $now - 11]],
+    ];
+    foreach ($sessions as $sid => $session) {
+      db_insert('sessions')->fields([
+        'uid' => $session[0],
+        'sid' => $sid,
+        // As over HTTPS, for some.
+        'ssid' => $sid === 'same' ? $sid : '',
+        'hostname' => '127.0.0.1',
+        'timestamp' => REQUEST_TIME,
+        'session' => 'a|s:1:"b";' . ($session[1] === NULL ? '' : 'useraccesshub|' . serialize($session[1])) . 'z|a:1:{i:0;i:1;}',
+      ])->execute();
+    }
+    $logouts = useraccesshub_service('logouts');
+    foreach (['{}', '{"before":"soon"}', '{"before":0}', '{"before":1.5}', '{"before":' . ($now + 3600) . '}'] as $bad) {
+      $this->assertError(400, 'invalid_body', $this->handle('logout', $bad));
+    }
+    $this->assertError(401, 'invalid_token', $this->handle('logout', '{"before":1}', 'notify'));
+    $this->assertFalse($logouts->covers(1), 'Nothing until the hub says so.');
+    $this->assertFalse($logouts->covers(NULL));
+
+    $body = '{"before":' . ($now - 10) . '}';
+    $this->assertAnswer(200, ['ended' => 3], $this->handle('logout', $body));
+    $left = db_query('SELECT sid FROM {sessions} WHERE sid IN (:sids) ORDER BY sid', [':sids' => array_keys($sessions)])->fetchCol();
+    $this->assertIdentical(['after', 'glass', 'local', 'unlinked'], $left);
+    $this->assertIdentical('logout', variable_get('useraccesshub_' . Checks::STATE_LAST_MESSAGE)['type']);
+    $this->assertEqual(1, user_load($jo->uid, TRUE)->status, "Accounts aren't touched.");
+
+    // Repeated and earlier messages end nothing more.
+    $this->assertAnswer(200, ['ended' => 0], $this->handle('logout', $body));
+    $this->assertAnswer(200, ['ended' => 0], $this->handle('logout', '{"before":' . ($now - 500) . '}'));
+    $this->assertTrue($logouts->covers($now - 10), "An earlier time doesn't replace a later one.");
+    $this->assertTrue($logouts->covers(NULL), "A session that doesn't say when.");
+    $this->assertFalse($logouts->covers($now - 9));
+    // Read from the database, and kept over a cache clear.
+    $GLOBALS['conf']['useraccesshub_logged_out_before'] = 1;
+    cache_clear_all('variables', 'cache_bootstrap');
+    $this->assertTrue($logouts->covers($now - 10));
+  }
+
+  /**
    * The package report: core once, this module as custom.
    */
   public function testPackages() {
@@ -284,8 +345,7 @@ class UserAccessHubSpokeApiTestCase extends DrupalWebTestCase {
    * A signed request, as TokenVerifier::currentRequest() gives it.
    */
   protected function request($message, $body, $signedAs = NULL, $signedBody = NULL, $signedPath = NULL) {
-    $paths = ['verify' => 'verify', 'roles' => 'roles', 'notify' => 'notifications', 'packages' => 'packages'];
-    $path = '/spoke/api/' . $paths[$message];
+    $path = '/spoke/api/' . ($message === 'notify' ? 'notifications' : $message);
     return [
       'method' => 'POST',
       'uri' => $path,

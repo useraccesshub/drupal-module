@@ -8,8 +8,9 @@ namespace Drupal\useraccesshub;
  * Linked accounts' sessions (sso-protocol.md §7).
  *
  * A linked account's session must come from the hub's sign-in, and ends
- * after the longest login session; or from a one-time login link
- * (break-glass), and ends after an hour. Anything else is logged out.
+ * after the longest login session or at an emergency stop (see Logouts);
+ * or from a one-time login link (break-glass), and ends after an hour.
+ * Anything else is logged out.
  */
 final class SessionGuard {
 
@@ -40,12 +41,20 @@ final class SessionGuard {
   private $lifetime;
 
   /**
+   * The emergency stop.
+   *
+   * @var \Drupal\useraccesshub\Logouts
+   */
+  private $logouts;
+
+  /**
    * Builds the guard.
    */
-  public function __construct(Accounts $accounts, ClockInterface $time, int $lifetime) {
+  public function __construct(Accounts $accounts, ClockInterface $time, int $lifetime, Logouts $logouts) {
     $this->accounts = $accounts;
     $this->time = $time;
     $this->lifetime = $lifetime;
+    $this->logouts = $logouts;
   }
 
   /**
@@ -67,7 +76,7 @@ final class SessionGuard {
     }
     $now = $this->time->getCurrentTime();
     if (is_array($mark) && is_int($mark['sso'] ?? NULL) && ($mark['sub'] ?? NULL) === $sub) {
-      return $now - $mark['sso'] > $this->lifetime ? 'ended' : NULL;
+      return $now - $mark['sso'] > $this->lifetime || $this->logouts->covers($mark['iat'] ?? NULL) ? 'ended' : NULL;
     }
     if (is_array($mark) && is_int($mark['break_glass'] ?? NULL)) {
       return $now - $mark['break_glass'] > self::BREAK_GLASS_LIFETIME ? 'break_glass' : NULL;
